@@ -38,7 +38,7 @@ Effort: tổng các phase 43,8 tuần + 20% buffer tích hợp và ổn định 
 
 | # | Phase | Status | Depends on |
 |---|-------|--------|------------|
-| 1 | [Foundation](./phase-01-foundation.md) | In progress — mã xong và qua test; 5 mục kiểm chứng còn mở (xem phase) | — |
+| 1 | [Foundation](./phase-01-foundation.md) | In progress — mã xong và qua test; 3 mục kiểm chứng còn mở (xem phase) | — |
 | 2 | [Agent & Transport](./phase-02-agent-transport.md) | Pending | 1 |
 | 3 | [Cluster Networking](./phase-03-cluster-networking.md) — alpha1 | Pending | 2 |
 | 4 | [Ingress & Certificates](./phase-04-ingress-certificates.md) | Pending | 3 |
