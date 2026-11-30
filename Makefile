@@ -30,6 +30,7 @@ test: db-migrate
 web:
 	cd web && pnpm install --frozen-lockfile && pnpm build
 
-# Release binaries embed the web UI, so it is built first.
+# Release binaries embed the web UI, so it is built first. Queries are checked against the
+# committed .sqlx data, so no database is needed.
 build: web
-	cargo build --release --workspace
+	SQLX_OFFLINE=true cargo build --release --workspace
