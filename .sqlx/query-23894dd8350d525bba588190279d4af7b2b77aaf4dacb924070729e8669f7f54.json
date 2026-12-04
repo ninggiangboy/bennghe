@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set pending_public_ip = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23894dd8350d525bba588190279d4af7b2b77aaf4dacb924070729e8669f7f54"
+}

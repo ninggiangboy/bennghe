@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set reported_epoch = $2::uuid, reported_revision = $3::bigint, holding = $4, last_seen_at = now(),\n                  status = case when status = 'revoked' then status else 'online' end,\n                  ahead = ($2::uuid is not distinct from $5::uuid and $3::bigint > desired_revision)\n            where id = $1 returning ahead",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ahead",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "ahead"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "68d9556084376c55a2593c2ef50d5539ed2aecc1a0861337c45472e9029f5f4e"
+}

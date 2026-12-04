@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update clusters set agent_rollout_state = 'idle' where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63ca149047ab2852866f4e5cad36fe7ff3a396118f57ca16776ac1b44077e681"
+}

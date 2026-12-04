@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select cluster_id, swarm_role, adopted_epoch, desired_revision, desired_hash from nodes\n          where id = $1 and status <> 'revoked' for update",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cluster_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "cluster_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "swarm_role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "swarm_role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "adopted_epoch",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "adopted_epoch"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "desired_revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "desired_revision"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "desired_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "desired_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "675a62af53d25cfedc844d1c4d1df37e13a0d71f744326ebc6f083003f84ae49"
+}

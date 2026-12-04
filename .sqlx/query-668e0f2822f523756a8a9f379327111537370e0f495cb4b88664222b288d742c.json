@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set status = 'online', last_seen_at = now(), agent_version = $2, protocol_major = $3, hostname = $4,\n                          os = $5, arch = $6, kernel = $7, docker_version = $8, docker_api_version = $9, cpus = $10,\n                          memory_bytes = $11\n          where id = $1 and status <> 'revoked'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "668e0f2822f523756a8a9f379327111537370e0f495cb4b88664222b288d742c"
+}

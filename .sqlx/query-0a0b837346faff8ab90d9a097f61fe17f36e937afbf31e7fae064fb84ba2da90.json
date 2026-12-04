@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update node_jobs set status = 'sent', sent_at = coalesce(sent_at, now()) where id = $1 and status = 'queued'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0a0b837346faff8ab90d9a097f61fe17f36e937afbf31e7fae064fb84ba2da90"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update node_jobs set status = $2, exit_code = $3, message = $4, finished_at = now()\n              where id = $1 and status in ('queued', 'sent')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b5d56febbcfea57dc5fce3c27c065f2950b446aa79103eb4d1cffef1f64ccbaf"
+}

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select n.swarm_role, (c.leader_node_id is not distinct from n.id) as \"leader!\"\n             from nodes n join clusters c on c.id = n.cluster_id where n.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "swarm_role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "swarm_role"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "leader!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "265a324e4f900df5f7aaaf75c42cd775f609c4ed9817247b059b8cfa9bfba9a6"
+}

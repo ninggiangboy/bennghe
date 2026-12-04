@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select date_bin('5 minutes', at, timestamptz '2000-01-01') as \"at!\",\n                  avg(cpu_percent) as \"cpu_percent!\",\n                  avg(memory_used_bytes)::bigint as \"memory_used_bytes!\",\n                  max(memory_total_bytes) as \"memory_total_bytes!\",\n                  avg(disk_used_bytes)::bigint as \"disk_used_bytes!\",\n                  max(disk_total_bytes) as \"disk_total_bytes!\",\n                  avg(load1) as \"load1!\",\n                  max(agent_rss_bytes) as \"agent_rss_bytes!\",\n                  max(containers_running) as \"containers_running!\"\n             from node_metrics\n            where node_id = $1 and at > now() - interval '24 hours'\n            group by 1 order by 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "cpu_percent!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "memory_used_bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "memory_total_bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "disk_used_bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "disk_total_bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "load1!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "agent_rss_bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "containers_running!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b945dd376d696555d9945535f04ec03c1d8d8e4e1828898b0a216fdd3bc4a996"
+}

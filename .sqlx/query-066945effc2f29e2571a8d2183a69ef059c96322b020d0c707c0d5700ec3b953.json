@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select node_id from node_jobs where cluster_id = $1 and kind = $2 and status in ('queued', 'sent') limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "node_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "node_jobs",
+            "name": "node_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "066945effc2f29e2571a8d2183a69ef059c96322b020d0c707c0d5700ec3b953"
+}

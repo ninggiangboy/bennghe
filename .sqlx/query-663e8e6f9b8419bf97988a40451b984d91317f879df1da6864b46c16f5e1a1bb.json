@@ -1,0 +1,308 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select n.id, n.name, n.status, n.swarm_role,\n                  (c.leader_node_id is not distinct from n.id) as \"is_leader!\",\n                  n.agent_version,\n                  (n.protocol_major > 0 and n.protocol_major < $3 - 1) as \"outdated!\",\n                  n.os, n.arch, n.kernel, n.docker_version, n.cpus, n.memory_bytes, n.public_ip, n.pending_public_ip,\n                  n.holding, n.ahead, n.disk_high, n.last_seen_at, n.enrolled_at,\n                  m.cpu_percent as \"cpu_percent?\", m.memory_used_bytes as \"memory_used_bytes?\",\n                  m.disk_used_bytes as \"disk_used_bytes?\", m.disk_total_bytes as \"disk_total_bytes?\",\n                  m.agent_rss_bytes as \"agent_rss_bytes?\"\n             from nodes n\n             join clusters c on c.id = n.cluster_id\n             left join lateral (\n                 select cpu_percent, memory_used_bytes, disk_used_bytes, disk_total_bytes, agent_rss_bytes\n                   from node_metrics where node_id = n.id and at > now() - interval '5 minutes'\n                  order by at desc limit 1) m on true\n            where n.cluster_id = $1 and ($2::uuid is null or n.id = $2)\n            order by n.name, n.enrolled_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "swarm_role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "swarm_role"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_leader!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "agent_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "agent_version"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "outdated!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "os",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "os"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "arch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "arch"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "kernel",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "kernel"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "docker_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "docker_version"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "cpus",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "cpus"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "memory_bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "memory_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "public_ip",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "public_ip"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "pending_public_ip",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "pending_public_ip"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "holding",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "holding"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "ahead",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "ahead"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "disk_high",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "disk_high"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "enrolled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "enrolled_at"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "cpu_percent?",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "node_metrics",
+            "name": "cpu_percent"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "memory_used_bytes?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "node_metrics",
+            "name": "memory_used_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "disk_used_bytes?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "node_metrics",
+            "name": "disk_used_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "disk_total_bytes?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "node_metrics",
+            "name": "disk_total_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "agent_rss_bytes?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "node_metrics",
+            "name": "agent_rss_bytes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "663e8e6f9b8419bf97988a40451b984d91317f879df1da6864b46c16f5e1a1bb"
+}

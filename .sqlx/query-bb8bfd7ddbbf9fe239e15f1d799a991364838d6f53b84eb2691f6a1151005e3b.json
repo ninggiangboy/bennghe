@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into agent_events (item_id, node_id, kind, occurred_at, data) values ($1, $2, $3, $4, $5)\n         on conflict (item_id) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bb8bfd7ddbbf9fe239e15f1d799a991364838d6f53b84eb2691f6a1151005e3b"
+}

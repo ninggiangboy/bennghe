@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select exists(select 1 from node_jobs where node_id = $1 and kind = $2 and status = 'failed'\n                           and args->>'version' = $3 and finished_at > now() - interval '1 hour') as \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b99189a29a19c087d0016a33317fbe97f74ce13dcad4b4d72f92c4ce9e43f1a6"
+}
