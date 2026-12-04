@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set status = 'revoked', revoked_at = now() where id = $1 and cluster_id = $2 and status <> 'revoked'\n         returning name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7842aa883b785171fc764867b88c972e3d3f6d2c034c5abd7afa02677dbc751c"
+}

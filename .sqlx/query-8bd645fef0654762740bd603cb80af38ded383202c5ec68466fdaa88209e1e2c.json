@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update clusters set leader_node_id = null where id = $1 and leader_node_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8bd645fef0654762740bd603cb80af38ded383202c5ec68466fdaa88209e1e2c"
+}

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set status = 'offline'\n          where status = 'online' and (last_seen_at is null or last_seen_at < now() - make_interval(secs => $1::int))\n      returning id, cluster_id, name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cluster_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "cluster_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b350ff78e4082f6ec9f8184c68de164318639d8ad612babc5bcc80bae7174bda"
+}

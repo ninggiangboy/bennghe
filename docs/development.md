@@ -80,7 +80,12 @@ environment wins. `BN_DATABASE_URL` is required. The others: `BN_DATA_DIR` (defa
 `/var/lib/bennghe`), `BN_TLS_MODE` (`acme` or `off`), `BN_PUBLIC_DOMAIN` (required for `acme`),
 `BN_ACME_EMAIL`, `BN_ACME_DIRECTORY`, `BN_ACME_ROOT_CA` (for a private or test ACME server),
 `BN_HTTP_ADDR`, `BN_HTTPS_ADDR`, `BN_TRUSTED_PROXIES` (CIDR list whose `X-Forwarded-For` is
-believed), `BN_INSECURE_COOKIES`.
+believed), `BN_INSECURE_COOKIES`, `BN_AGENT_VERSION` (agent release matching this control
+plane), `BN_AGENT_RELEASE_BASE` (directory of releases, for a mirror).
+
+Agents need `BN_PUBLIC_DOMAIN` in every TLS mode: it is the host they dial and sign. Behind a
+reverse proxy, set `BN_TRUSTED_PROXIES` too, or every node appears to connect from the
+proxy's address (which also defeats address-change detection and shares one rate limit).
 
 ### Recovery commands
 
@@ -89,6 +94,54 @@ Run on the host that has the key files:
 - `controlplane admin reset-2fa --user <email>` removes two-factor authentication from an account
   whose owner lost every device and recovery code. It is audited.
 - `controlplane setup-token` prints a new one-time setup token while no owner exists.
+- `controlplane admin new-epoch` must be run after restoring the database from a backup, before
+  starting the control plane. Then confirm each cluster in the web interface.
+
+## The agent
+
+`crates/agent` builds `bennghe-agent`. `cargo nextest run --workspace` covers it, including
+end-to-end tests in `crates/cp/tests/agents.rs` that run real agents against a real control
+plane on a local port, with an in-memory Docker Engine.
+
+The reconciler also has a test against a real Swarm. It creates and removes Swarm resources,
+so run it only on a throwaway engine (CI does this):
+
+```sh
+docker swarm init
+cargo nextest run -p bn-agent --test swarm --run-ignored only
+```
+
+To run an agent by hand against a local control plane, the control plane needs
+`BN_PUBLIC_DOMAIN=127.0.0.1:8080` (the address agents dial). Plain `http://` is accepted only
+for this machine; anything else must be `https://`, with `--ca-file` for a private CA.
+
+```sh
+cargo run -p bn-agent -- --data-dir /tmp/bn-agent enroll --cp http://127.0.0.1:8080 \
+  --cp-key sha256:<fingerprint> --token <join token>
+cargo run -p bn-agent -- --data-dir /tmp/bn-agent run
+```
+
+The web interface (Clusters, then "Show install command") prints the fingerprint and a token.
+
+### Protocol changes
+
+The messages live in `proto/bn/agent/v1/agent.proto`. Code is generated at build time without
+`protoc`; CI runs `buf lint` and rejects breaking changes. The handshake and update messages
+are frozen for good, because agents of any age must still be able to update.
+
+### Releasing the agent
+
+`.github/workflows/release-agent-dev.yml` builds `x86_64` and `aarch64` musl binaries, signs
+them and publishes a pre-release, on a `v*-*` tag or by hand. It needs, once:
+
+```sh
+minisign -G -p bennghe.pub -s bennghe.key   # keep bennghe.key offline as well
+```
+
+Then set the repository variable `BN_MINISIGN_PUBKEY` (the base64 line of `bennghe.pub`) and
+the secrets `BN_MINISIGN_SECRET_KEY` (the whole key file) and `BN_MINISIGN_PASSWORD`. The
+public key is compiled into the agent: losing the secret key means no node can update itself
+again without reinstalling.
 
 ## Testing TLS against a local ACME server
 

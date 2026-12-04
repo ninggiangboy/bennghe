@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set public_ip = pending_public_ip, pending_public_ip = null\n            where id = $1 and cluster_id = $2 and pending_public_ip is not null and status <> 'revoked'\n        returning public_ip as \"public_ip!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "public_ip!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "public_ip"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "089c8c12c1958db4db92a716a5ce635c2269b158afd1b82139c65cdd940b53e7"
+}

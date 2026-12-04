@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update clusters set agent_rollout_state = 'failed', agent_rollout_error = $2 where id = $1 and agent_rollout_state = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a206699eb221b42b0803f05729789dcb00e8ad4a1a5e9949e32528994d0068b9"
+}

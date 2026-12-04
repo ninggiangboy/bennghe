@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update node_jobs set status = 'failed', message = 'timed out waiting for the node', finished_at = now()\n          where kind = $1 and status in ('queued', 'sent') and coalesce(sent_at, created_at) < now() - make_interval(mins => $2)\n      returning cluster_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cluster_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "node_jobs",
+            "name": "cluster_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ff54a6338e6762501d958e41cf31ecbb71c114f3f569c91ec0383a9f938b568e"
+}

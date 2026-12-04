@@ -41,7 +41,7 @@ pub async fn app_with(pool: PgPool, tweak: impl FnOnce(&mut Config)) -> App {
     jobs::init(&pool).await.unwrap();
     let mut config = Config::for_tests(dir);
     tweak(&mut config);
-    let (router, _) = app::build(pool.clone(), Arc::new(secrets), Arc::new(config), Arc::new(identity)).unwrap();
+    let router = app::build(pool.clone(), Arc::new(secrets), Arc::new(config), Arc::new(identity)).unwrap().router;
     App { router, pool }
 }
 

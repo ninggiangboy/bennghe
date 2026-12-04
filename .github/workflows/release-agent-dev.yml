@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Builds and signs development and alpha agent releases.
+#
+# Needs, in the repository settings:
+#   variable BN_MINISIGN_PUBKEY    the public key line of `minisign -G` (the base64 part)
+#   secret   BN_MINISIGN_SECRET_KEY  the whole secret key file
+#   secret   BN_MINISIGN_PASSWORD    its password
+name: release-agent-dev
+
+on:
+  push:
+    tags: ["v*-*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, such as 0.1.0-alpha.1
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - id: pick
+        env:
+          INPUT: ${{ inputs.version }}
+          REF: ${{ github.ref_name }}
+        run: |
+          version="${INPUT:-${REF#v}}"
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "bad version: $version" >&2; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      BN_VERSION: ${{ needs.version.outputs.version }}
+      BN_MINISIGN_PUBKEY: ${{ vars.BN_MINISIGN_PUBKEY }}
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.arch }}-unknown-linux-musl
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: A release without a key could never update itself
+        run: test -n "$BN_MINISIGN_PUBKEY"
+      - name: Build
+        run: |
+          export "CC_$(echo "$TARGET" | tr - _)=musl-gcc"
+          cargo build --release -p bn-agent --target "$TARGET"
+          mkdir out
+          cp "target/$TARGET/release/bennghe-agent" "out/bennghe-agent-${{ matrix.arch }}-linux-musl"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-${{ matrix.arch }}
+          path: out/
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PUBKEY: ${{ vars.BN_MINISIGN_PUBKEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Assemble the release
+        run: |
+          cp deploy/agent/preflight.sh deploy/agent/bennghe-agent.service assets/
+          sed -e "s|@@VERSION@@|$VERSION|g" \
+              -e "s|@@MINISIGN_PUBKEY@@|$PUBKEY|g" \
+              -e "s|@@RELEASE_URL@@|https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION|g" \
+              deploy/agent/install-agent.sh >assets/install-agent.sh
+      - name: Sign
+        env:
+          SECRET_KEY: ${{ secrets.BN_MINISIGN_SECRET_KEY }}
+          PASSWORD: ${{ secrets.BN_MINISIGN_PASSWORD }}
+        run: |
+          umask 077
+          printf '%s\n' "$SECRET_KEY" >"$RUNNER_TEMP/minisign.key"
+          cd assets
+          sign() { printf '%s\n' "$PASSWORD" | minisign -S -s "$RUNNER_TEMP/minisign.key" -m "$1" -t "$2"; }
+          # The agent reads version and architecture from this signed comment when it updates.
+          for arch in x86_64 aarch64; do
+            sign "bennghe-agent-$arch-linux-musl" "bennghe-agent version:$VERSION arch:$arch"
+          done
+          sha256sum bennghe-agent-x86_64-linux-musl bennghe-agent-aarch64-linux-musl preflight.sh bennghe-agent.service >SHA256SUMS
+          sign SHA256SUMS "bennghe-agent version:$VERSION"
+          rm "$RUNNER_TEMP/minisign.key"
+          minisign -V -m SHA256SUMS -P "$PUBKEY"
+      - name: Publish
+        run: gh release create "v$VERSION" --prerelease --title "v$VERSION" --target "$GITHUB_SHA" assets/*

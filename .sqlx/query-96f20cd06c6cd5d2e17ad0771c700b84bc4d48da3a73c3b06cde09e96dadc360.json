@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from node_job_logs where item_id in (\n                 select item_id from (\n                     select item_id, sum(octet_length(data)) over (order by received_at desc, item_id) as total\n                       from node_job_logs where job_id = $1) newest\n                  where total > $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96f20cd06c6cd5d2e17ad0771c700b84bc4d48da3a73c3b06cde09e96dadc360"
+}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set adopted_epoch = $2, ahead = false where cluster_id = $1 and status <> 'revoked' returning id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7b69f8c1b719c103d3f870fe2d4b5b5f2255d7186f3c5d3445ac34fb7b2dc686"
+}

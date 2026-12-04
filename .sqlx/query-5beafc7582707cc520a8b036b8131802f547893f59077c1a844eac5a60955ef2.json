@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update join_tokens set used_at = now(), node_id = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5beafc7582707cc520a8b036b8131802f547893f59077c1a844eac5a60955ef2"
+}

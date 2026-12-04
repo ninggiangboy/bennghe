@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from memberships where scope = 'cluster' and scope_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b95bb901b2ce9282f0d3bd8f4107d669de076961ce3d474ef8314073c508120a"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update node_jobs set status = 'failed', message = 'the node was revoked', finished_at = now()\n          where node_id = $1 and status in ('queued', 'sent')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efa79c6716979ef336ddbda6e0cabd8a0fbd05dc9bf9c3d483fe979114cf9cfd"
+}

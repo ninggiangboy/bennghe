@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set last_seen_at = now(), status = 'online' where id = $1 and status <> 'revoked'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63c8cfa98dea61b3b4deda3c83d42a6ee87f1f1370aaf68bb08bed28fb9c5c7e"
+}

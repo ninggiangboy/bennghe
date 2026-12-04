@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into node_metrics (node_id, at, cpu_percent, memory_used_bytes, memory_total_bytes, disk_used_bytes,\n             disk_total_bytes, load1, agent_rss_bytes, containers_running, containers_cpu_percent, containers_memory_bytes)\n         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)\n         on conflict (node_id, at) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Float8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Float8",
+        "Int8",
+        "Int4",
+        "Float8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4e7b303136ee9df17f90f82f573e5f6c4b418844a5292aa0ed41d3527ac71e0e"
+}

@@ -3,8 +3,11 @@
 //! `api/openapi.yaml` and the served routes always agree.
 mod account;
 mod admin;
+mod agent;
+mod clusters;
 mod extract;
 mod health;
+mod nodes;
 mod projects;
 mod session;
 mod setup;
@@ -61,6 +64,17 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(projects::get, projects::update, projects::delete))
         .routes(routes!(projects::members))
         .routes(routes!(projects::set_member, projects::remove_member))
+        .routes(routes!(agent::connect))
+        .routes(routes!(clusters::list, clusters::create))
+        .routes(routes!(clusters::get, clusters::delete))
+        .routes(routes!(clusters::confirm_epoch))
+        .routes(routes!(clusters::agent_update))
+        .routes(routes!(nodes::join_token_create))
+        .routes(routes!(nodes::list))
+        .routes(routes!(nodes::get))
+        .routes(routes!(nodes::node_metrics))
+        .routes(routes!(nodes::revoke))
+        .routes(routes!(nodes::confirm_ip))
 }
 
 /// The OpenAPI document, without building any state. Used to generate `api/openapi.yaml`.

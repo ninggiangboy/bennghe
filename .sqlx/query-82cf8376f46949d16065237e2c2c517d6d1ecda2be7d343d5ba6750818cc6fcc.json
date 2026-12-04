@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select j.id, j.cluster_id, c.name as cluster_name from join_tokens j join clusters c on c.id = j.cluster_id\n          where j.token_hash = $1 and j.used_at is null and j.expires_at > now() for update of j",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "join_tokens",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cluster_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "join_tokens",
+            "name": "cluster_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "cluster_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "clusters",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "82cf8376f46949d16065237e2c2c517d6d1ecda2be7d343d5ba6750818cc6fcc"
+}

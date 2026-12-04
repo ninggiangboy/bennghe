@@ -8,9 +8,10 @@ The name comes from Bến Nghé, the old wharf of Saigon.
 
 ## Status
 
-Early development. The foundation is in place: a Rust control plane with sign-in, two-factor
-authentication, role-based access control, audit, API tokens and its own TLS, plus a React web UI.
-The agent, clusters, builds and deploys come in the following phases. The active implementation plan is
+Early development. In place: a Rust control plane with sign-in, two-factor authentication,
+role-based access control, audit, API tokens and its own TLS; a React web UI; and a small node
+agent that joins a server to a cluster with one command, reports its health and updates itself.
+Cluster networking, builds and deploys come in the following phases. The active implementation plan is
 [`plans/261126-0445-self-hosted-paas-v1/plan.md`](plans/261126-0445-self-hosted-paas-v1/plan.md)
 (rendered view: [`plan.html`](plans/261126-0445-self-hosted-paas-v1/plan.html)).
 

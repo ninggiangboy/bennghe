@@ -6,6 +6,22 @@ info:
     name: AGPL-3.0-only
   version: 0.0.0
 paths:
+  /api/agent/v1/connect:
+    get:
+      tags:
+      - agent
+      operationId: agent_connect
+      responses:
+        '101':
+          description: WebSocket carrying protobuf `bn.agent.v1.Envelope` messages
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: agent.connect
+        scope: public
   /api/v1/account/api-tokens:
     get:
       tags:
@@ -296,6 +312,372 @@ paths:
       x-permission:
         action: auth.session.read
         scope: self
+  /api/v1/clusters:
+    get:
+      tags:
+      - clusters
+      operationId: clusters_list
+      responses:
+        '200':
+          description: Clusters the caller can see
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Cluster'
+      x-permission:
+        action: cluster.list
+        scope: self
+    post:
+      tags:
+      - clusters
+      operationId: clusters_create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCluster'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cluster'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: cluster.create
+        scope: global
+  /api/v1/clusters/{cluster_id}:
+    get:
+      tags:
+      - clusters
+      operationId: clusters_get
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cluster'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: cluster.read
+        scope: cluster
+    delete:
+      tags:
+      - clusters
+      operationId: clusters_delete
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: cluster.delete
+        reauth: true
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/agent-update:
+    post:
+      tags:
+      - clusters
+      operationId: clusters_agent_update
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentUpdate'
+        required: true
+      responses:
+        '202':
+          description: Rollout started
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: cluster.agent_update
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/confirm-epoch:
+    post:
+      tags:
+      - clusters
+      operationId: clusters_confirm_epoch
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Agents may remove things again
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: cluster.epoch.confirm
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/join-tokens:
+    post:
+      tags:
+      - nodes
+      operationId: nodes_join_token_create
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '201':
+          description: Shown once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinToken'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.join_token.create
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes:
+    get:
+      tags:
+      - nodes
+      operationId: nodes_list
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Node'
+      x-permission:
+        action: node.list
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}:
+    get:
+      tags:
+      - nodes
+      operationId: nodes_get
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Node'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.read
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}/confirm-ip:
+    post:
+      tags:
+      - nodes
+      operationId: nodes_confirm_ip
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: New address accepted
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.ip.confirm
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}/metrics:
+    get:
+      tags:
+      - nodes
+      operationId: nodes_metrics
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Last 24 hours in five-minute steps
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MetricPoint'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.metrics.read
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}/revoke:
+    post:
+      tags:
+      - nodes
+      operationId: nodes_revoke
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: The node can no longer connect
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.revoke
+        scope: cluster
   /api/v1/health:
     get:
       tags:
@@ -637,6 +1019,14 @@ paths:
         scope: global
 components:
   schemas:
+    AgentUpdate:
+      type: object
+      properties:
+        version:
+          type:
+          - string
+          - 'null'
+          description: Release to install. Defaults to the one matching this control plane.
     ApiTokenInfo:
       type: object
       required:
@@ -734,6 +1124,45 @@ components:
           - string
           - 'null'
           format: uuid
+    Cluster:
+      type: object
+      required:
+      - id
+      - name
+      - created_at
+      - node_count
+      - online_count
+      - pending_adoption
+      - agent_rollout_state
+      properties:
+        agent_rollout_error:
+          type:
+          - string
+          - 'null'
+        agent_rollout_state:
+          type: string
+          description: '`idle`, `running` or `failed`.'
+        agent_target_version:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        node_count:
+          type: integer
+          format: int64
+        online_count:
+          type: integer
+          format: int64
+        pending_adoption:
+          type: boolean
+          description: An admin has to confirm the restored state before anything may be removed.
     CodeRequest:
       type: object
       required:
@@ -742,6 +1171,13 @@ components:
         code:
           type: string
           description: A 6-digit authenticator code or an unused recovery code.
+    CreateCluster:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
     CreateProject:
       type: object
       required:
@@ -817,6 +1253,21 @@ components:
           type: string
         version:
           type: string
+    JoinToken:
+      type: object
+      required:
+      - token
+      - expires_at
+      - command
+      properties:
+        command:
+          type: string
+          description: Command to run as root on the new server.
+        expires_at:
+          type: string
+          format: date-time
+        token:
+          type: string
     LoginRequest:
       type: object
       required:
@@ -857,6 +1308,149 @@ components:
         user_id:
           type: string
           format: uuid
+    MetricPoint:
+      type: object
+      required:
+      - at
+      - cpu_percent
+      - memory_used_bytes
+      - memory_total_bytes
+      - disk_used_bytes
+      - disk_total_bytes
+      - load1
+      - agent_rss_bytes
+      - containers_running
+      properties:
+        agent_rss_bytes:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        containers_running:
+          type: integer
+          format: int32
+        cpu_percent:
+          type: number
+          format: double
+        disk_total_bytes:
+          type: integer
+          format: int64
+        disk_used_bytes:
+          type: integer
+          format: int64
+        load1:
+          type: number
+          format: double
+        memory_total_bytes:
+          type: integer
+          format: int64
+        memory_used_bytes:
+          type: integer
+          format: int64
+    Node:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - swarm_role
+      - is_leader
+      - agent_version
+      - outdated
+      - os
+      - arch
+      - kernel
+      - docker_version
+      - cpus
+      - memory_bytes
+      - holding
+      - ahead
+      - disk_high
+      - enrolled_at
+      properties:
+        agent_rss_bytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        agent_version:
+          type: string
+        ahead:
+          type: boolean
+          description: The node has applied a newer state than the database knows.
+        arch:
+          type: string
+        cpu_percent:
+          type:
+          - number
+          - 'null'
+          format: double
+        cpus:
+          type: integer
+          format: int32
+        disk_high:
+          type: boolean
+        disk_total_bytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        disk_used_bytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        docker_version:
+          type: string
+        enrolled_at:
+          type: string
+          format: date-time
+        holding:
+          type: boolean
+          description: The agent performs no deletions until the restored state is confirmed.
+        id:
+          type: string
+          format: uuid
+        is_leader:
+          type: boolean
+        kernel:
+          type: string
+        last_seen_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        memory_bytes:
+          type: integer
+          format: int64
+        memory_used_bytes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        name:
+          type: string
+        os:
+          type: string
+        outdated:
+          type: boolean
+          description: The agent is too old to be managed and can only be updated.
+        pending_public_ip:
+          type:
+          - string
+          - 'null'
+          description: A new source address waiting for confirmation.
+        public_ip:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          description: '`online`, `offline` or `revoked`.'
+        swarm_role:
+          type: string
+          description: '`manager` or `worker`.'
     Project:
       type: object
       required:

@@ -1,28 +1,31 @@
 # System architecture
 
-> This document records the boundaries and the reasons behind them. Phase 1 of
-> the plan in `plans/261126-0445-self-hosted-paas-v1/` has landed the foundation
-> (control plane core, access control, web shell); parts that arrive in later
-> phases are marked as planned. Change this file when a decision changes rather
-> than letting it drift.
+> This document records the boundaries and the reasons behind them. Phases 1 and 2
+> of the plan in `plans/261126-0445-self-hosted-paas-v1/` have landed the
+> foundation (control plane core, access control, web shell) and the agent with its
+> transport; parts that arrive in later phases are marked as planned. Change this
+> file when a decision changes rather than letting it drift.
 
 ## Where the code lives
 
 | Piece | Location | State |
 |---|---|---|
 | Control plane (HTTP API, auth, access control, audit, events, TLS, embedded UI) | `crates/cp` (`bn-cp`) | built |
-| Wire types shared with the agent | `crates/proto` (`bn-proto`), sources in `proto/` | skeleton |
-| Agent | `crates/agent` (`bn-agent`) | stub; phase 2 |
+| Agent protocol and the byte strings both sides sign | `crates/proto` (`bn-proto`), sources in `proto/bn/agent/v1/` | built |
+| Agent (connection, reconciler, outbox, metrics, self-update) | `crates/agent` (`bn-agent`, binary `bennghe-agent`) | built; WireGuard and Swarm set-up are phase 3 |
 | Static helpers bind-mounted into user containers | `crates/healthcheck`, `crates/envexec` | stubs; phase 5 |
 | Web UI | `web/` (React, Vite), embedded into the control plane binary | built |
 | Database schema | `migrations/` (forward-only, named by timestamp) | built |
 | API contract | `api/openapi.yaml`, generated from the code and committed | built |
-| Install and lab | `deploy/`, `test/lab/` | built; the lab needs Incus on Linux |
+| Install and lab | `deploy/` (control plane and `deploy/agent/`), `test/lab/` | built; the lab needs Incus on Linux |
 
 Inside the control plane: `rbac` (permission matrix and decision), `httpserver`
 (the gate every request passes), `auth` (passwords, TOTP, sessions, API tokens),
 `secrets` (encryption at rest and the instance identity), `audit`, `events`,
-`jobs`, `certs`, `netpolicy`, `webui`.
+`jobs`, `certs`, `netpolicy`, `webui`. For nodes: `agentgw` (the WebSocket
+gateway and per-message authorisation), `desired` (builds and signs desired
+state), `cluster` (restore confirmation, agent rollouts), `node`, `enroll`,
+`metrics`.
 
 ## Boundaries
 
@@ -43,6 +46,37 @@ Inside the control plane: `rbac` (permission matrix and decision), `httpserver`
 - **Per-cluster registry and builder** live on the build node and are reachable
   only over WireGuard.
 
+## How the agent and control plane talk
+
+The agent dials `wss://<control plane>/api/agent/v1/connect` and exchanges
+protobuf messages (`proto/bn/agent/v1/agent.proto`).
+
+1. The agent sends a hello with a random nonce. The control plane signs it with
+   its Ed25519 key; the agent checks the signature and the pinned fingerprint
+   before it sends anything secret.
+2. The agent signs the control plane's nonce together with its id and the host it
+   dialled. A new node sends its one-time join token at this step instead.
+3. The control plane sends a signed desired state. It carries the control plane
+   epoch and a revision; the agent refuses anything unsigned, older than what it
+   applied, or from an epoch it has left.
+4. Everything the control plane must not miss (job results, events, logs,
+   metrics) waits in the agent's outbox until acknowledged. The outbox is capped:
+   metrics are dropped first, then the oldest log output; results and events are
+   never dropped.
+
+A new epoch (set with `controlplane admin new-epoch` after restoring a backup)
+puts agents on hold: they apply additions but delete nothing until an admin
+confirms the cluster, and the control plane refuses node revocation and cluster
+deletion meanwhile.
+
+The control plane drives agents on its own protocol version and the one before.
+Older agents still authenticate but only receive the instruction to update.
+
+Agent updates are signed with minisign. The agent reads the version from the
+signed comment, so an old signed release cannot be passed off as a newer one.
+`preflight.sh`, run by systemd before every start, restores the previous binary
+when the new one does not connect and reconcile in time.
+
 ## Decisions
 
 | Decision | Rejected alternatives | Why |
@@ -51,6 +85,8 @@ Inside the control plane: `rbac` (permission matrix and decision), `httpserver`
 | Agents connect out to the control plane | Control plane SSHes into servers (Coolify, Kamal) | No SSH keys to steal from the control plane, and servers behind NAT can be managed. Cost: the agent and its self-update must be maintained. |
 | Docker Swarm per cluster | Plain Docker with one service per node; a custom multi-node scheduler; Kubernetes | Swarm gives replicas, rescheduling and rolling updates without building a scheduler. Cost: a smaller ecosystem, and databases are not highly available. Revisit if Swarm support ends. |
 | WireGuard mesh under Swarm, always | Rely on a provider's private network | Clusters can span providers, and Swarm's ports are never exposed to the internet. Cost: a fixed MTU budget (overlay networks must carry an explicit MTU) and nodes need a reachable UDP port. |
+| Agent releases are downloaded from GitHub Releases and verified against a key built into the agent | Serving binaries from the control plane | A compromised control plane then cannot ship a binary to its nodes. Cost: nodes need to reach the release server, and the release key must be guarded. |
+| A change of a node's source address waits for an admin | Following the new address automatically | Peers and DNS records must not follow a stolen node key to another machine. Cost: a manual step when a provider reassigns an address. |
 | WebSocket with mutual Ed25519 authentication and signed desired state | gRPC; mutual TLS | gRPC does not pass Cloudflare Tunnel hostnames, and client certificates do not pass Cloudflare's proxy. Application-level signatures work behind any TLS-terminating proxy and also protect agents from an impostor control plane. |
 | Control plane issues all certificates and pushes them to Traefik | Let Traefik run ACME itself | Traefik's open-source edition cannot share ACME state between instances, so several ingress nodes would request duplicate certificates and hit rate limits. |
 | Traefik uses only the file provider, written by the agent | Traefik's Swarm provider | The Swarm provider needs a manager's Docker socket inside the internet-facing process, and polling can route to stopped tasks. Routing to Swarm service VIPs avoids both. |
@@ -78,4 +114,8 @@ Inside the control plane: `rbac` (permission matrix and decision), `httpserver`
   runs are not replayed.
 - Pruning old backups needs the control plane online.
 - Restoring the control plane from a backup puts agents in a hold mode until an
-  admin confirms, so nothing is deleted based on stale state.
+  admin confirms, so nothing is deleted based on stale state. The restore must run
+  `controlplane admin new-epoch`; without it agents refuse the older state and the
+  nodes are flagged as ahead of the database.
+- The agent holds the Docker socket and is root on its node. Whoever controls the
+  control plane's signing key controls every node.

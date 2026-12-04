@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set disk_high = $2 where id = $1 and disk_high <> $2 returning cluster_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cluster_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "cluster_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2e0c56464da0a6824e61c20b007f9c91cff146aaa37eeeb15985d203a7716d57"
+}

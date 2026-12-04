@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into node_job_logs (item_id, job_id, data, truncated) values ($1, $2, $3, $4) on conflict (item_id) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aba437d41af724ce7c599b970440332cb68083d11a511bfa9e09d3c209f36587"
+}
