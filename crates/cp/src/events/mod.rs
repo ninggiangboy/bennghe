@@ -15,6 +15,12 @@ pub mod kind {
     pub const MEMBER_SET: &str = "project.member_set";
     pub const MEMBER_REMOVED: &str = "project.member_removed";
     pub const TOTP_RESET: &str = "user.totp_reset";
+    pub const NODE_ENROLLED: &str = "node.enrolled";
+    pub const NODE_OFFLINE: &str = "node.offline";
+    pub const NODE_DISK_HIGH: &str = "node.disk_high";
+    pub const NODE_SESSION_FLAPPING: &str = "node.session_flapping";
+    pub const NODE_IP_CHANGE_PENDING: &str = "node.ip_change_pending";
+    pub const CLUSTER_AGENT_UPDATE_FAILED: &str = "cluster.agent_update_failed";
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

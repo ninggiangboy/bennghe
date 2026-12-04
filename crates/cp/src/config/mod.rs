@@ -32,6 +32,10 @@ pub struct Config {
     pub trusted_proxies: Vec<IpNet>,
     /// Drops the `__Host-` cookie prefix and the `Secure` flag. Local development over HTTP only.
     pub insecure_cookies: bool,
+    /// Directory holding agent releases; the install command and self-update download from it.
+    pub agent_release_base: String,
+    /// Agent release that matches this control plane.
+    pub agent_version: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -48,8 +52,11 @@ struct FileConfig {
     acme_root_ca: Option<PathBuf>,
     trusted_proxies: Option<Vec<IpNet>>,
     insecure_cookies: Option<bool>,
+    agent_release_base: Option<String>,
+    agent_version: Option<String>,
 }
 
+pub const DEFAULT_RELEASE_BASE: &str = "https://github.com/ninggiangboy/bennghe/releases/download";
 const LETS_ENCRYPT: &str = "https://acme-v02.api.letsencrypt.org/directory";
 
 impl Config {
@@ -101,7 +108,21 @@ impl Config {
             acme_root_ca: env("BN_ACME_ROOT_CA").map(PathBuf::from).or(file.acme_root_ca),
             trusted_proxies,
             insecure_cookies: parse::<bool>(&env, "BN_INSECURE_COOKIES")?.or(file.insecure_cookies).unwrap_or(false),
+            agent_release_base: env("BN_AGENT_RELEASE_BASE")
+                .or(file.agent_release_base)
+                .unwrap_or_else(|| DEFAULT_RELEASE_BASE.into())
+                .trim_end_matches('/')
+                .to_owned(),
+            agent_version: env("BN_AGENT_VERSION").or(file.agent_version).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into()),
         };
+        semver::Version::parse(&config.agent_version).context("BN_AGENT_VERSION must be a version such as 1.2.3")?;
+        // Both values end up inside a shell command that admins copy and run as root.
+        if !config.agent_release_base.starts_with("https://") && !config.agent_release_base.starts_with("http://") {
+            bail!("BN_AGENT_RELEASE_BASE must be an http(s) URL");
+        }
+        if !shell_safe(&config.agent_release_base) || config.public_domain.as_deref().is_some_and(|d| !shell_safe(d)) {
+            bail!("BN_AGENT_RELEASE_BASE and BN_PUBLIC_DOMAIN may not contain spaces, quotes or shell characters");
+        }
         if config.tls_mode == TlsMode::Acme && config.public_domain.is_none() {
             bail!("BN_PUBLIC_DOMAIN is required when BN_TLS_MODE=acme");
         }
@@ -130,8 +151,14 @@ impl Config {
             acme_root_ca: None,
             trusted_proxies: Vec::new(),
             insecure_cookies: true,
+            agent_release_base: DEFAULT_RELEASE_BASE.into(),
+            agent_version: env!("CARGO_PKG_VERSION").into(),
         }
     }
+}
+
+fn shell_safe(value: &str) -> bool {
+    value.chars().all(|c| c.is_ascii_alphanumeric() || "-._~:/[]%".contains(c))
 }
 
 #[cfg(test)]
@@ -154,6 +181,12 @@ mod tests {
     fn acme_requires_a_domain() {
         let err = Config::from_sources(FileConfig::default(), env_of(&[("BN_DATABASE_URL", "x")])).unwrap_err();
         assert!(err.to_string().contains("BN_PUBLIC_DOMAIN"));
+    }
+
+    #[test]
+    fn values_used_in_the_install_command_must_be_shell_safe() {
+        let env = env_of(&[("BN_DATABASE_URL", "x"), ("BN_TLS_MODE", "off"), ("BN_PUBLIC_DOMAIN", "a.example;reboot")]);
+        assert!(Config::from_sources(FileConfig::default(), env).is_err());
     }
 
     #[test]

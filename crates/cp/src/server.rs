@@ -52,8 +52,9 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
         }
     });
 
-    let (api, _) = app::build(rt.pool.clone(), rt.secrets.clone(), config.clone(), rt.identity.clone())?;
-    let mut router = api.fallback(crate::webui::handler);
+    let built = app::build(rt.pool.clone(), rt.secrets.clone(), config.clone(), rt.identity.clone())?;
+    tokio::spawn(crate::node::monitor::run(built.state.clone()));
+    let mut router = built.router.fallback(crate::webui::handler);
     for (name, value) in crate::webui::security_headers() {
         router = router.layer(tower_http::set_header::SetResponseHeaderLayer::if_not_present(name, value));
     }

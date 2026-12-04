@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Bennghe control plane.
+pub mod agentgw;
 pub mod api;
 pub mod app;
 pub mod audit;
 pub mod auth;
 pub mod certs;
+pub mod cluster;
 pub mod config;
+pub mod desired;
+pub mod enroll;
 pub mod error;
 pub mod events;
 pub mod httpserver;
 pub mod jobs;
+pub mod metrics;
 pub mod netpolicy;
+pub mod node;
 pub mod rbac;
 pub mod secrets;
 pub mod server;

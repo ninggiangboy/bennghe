@@ -82,7 +82,10 @@ fn expected(action: &str, who: &Who, project: Uuid, other_project: Uuid, target:
             let _ = (project, other_project);
             projects.contains(&target) && role_in(owner, target).is_some_and(|have| Some(have.min(*role)) >= min)
         }
-        (Scope::Cluster, Who::User(g)) => g.global.is_some_and(|r| Some(r) >= min),
+        (Scope::Cluster, Who::User(g)) => {
+            let held = [g.global, g.scoped.get(&(Scope::Cluster, target)).copied()].into_iter().flatten().max();
+            held.is_some_and(|r| Some(r) >= min)
+        }
         (Scope::Cluster, Who::Token { .. }) => false,
     }
 }
@@ -103,6 +106,16 @@ fn principals(project: Uuid, other: Uuid) -> Vec<(String, Who)> {
         out.push((
             format!("other project {r:?}"),
             Who::User(Grants { scoped: HashMap::from([((Scope::Project, other), r)]), ..Default::default() }),
+        ));
+        // The sweep aims every scoped route at the same id, so a cluster role on it must open
+        // cluster routes and nothing else.
+        out.push((
+            format!("cluster {r:?}"),
+            Who::User(Grants { scoped: HashMap::from([((Scope::Cluster, project), r)]), ..Default::default() }),
+        ));
+        out.push((
+            format!("other cluster {r:?}"),
+            Who::User(Grants { scoped: HashMap::from([((Scope::Cluster, other), r)]), ..Default::default() }),
         ));
     }
     for token_role in [Role::Viewer, Role::Developer, Role::Admin] {

@@ -47,6 +47,9 @@ enum AdminCommand {
         #[arg(long)]
         user: String,
     },
+    /// Run after restoring the database from a backup, then restart the control plane. Agents
+    /// stop deleting anything until an admin confirms each cluster in the web interface.
+    NewEpoch,
 }
 
 #[tokio::main]
@@ -75,6 +78,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Command::Admin { command: AdminCommand::Reset2fa { user } } => reset_2fa(&user).await,
+        Command::Admin { command: AdminCommand::NewEpoch } => new_epoch().await,
     }
 }
 
@@ -97,6 +101,15 @@ fn init(data_dir: Option<PathBuf>) -> anyhow::Result<()> {
         println!("created {}", signing.display());
     }
     println!("\nBack up master.key now. Without it every stored secret is unrecoverable.");
+    Ok(())
+}
+
+async fn new_epoch() -> anyhow::Result<()> {
+    let config = Config::load()?;
+    let pool = store::connect(&config.database_url).await?;
+    store::migrate(&pool).await?;
+    let epoch = bn_cp::cluster::rotate_epoch(&pool).await?;
+    println!("new epoch {epoch}; restart the control plane, then confirm each cluster in the web interface");
     Ok(())
 }
 

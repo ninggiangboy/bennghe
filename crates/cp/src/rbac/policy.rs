@@ -79,7 +79,7 @@ const fn rule(action: &'static str, scope: Scope, min_role: Option<Role>) -> Rul
 }
 
 use Role::{Admin, Developer, Owner, Viewer};
-use Scope::{Global, Myself, Project, Public};
+use Scope::{Cluster, Global, Myself, Project, Public};
 
 pub static RULES: &[Rule] = &[
     // Public: no session needed.
@@ -99,12 +99,16 @@ pub static RULES: &[Rule] = &[
     rule("account.api_token.create", Myself, None),
     rule("account.api_token.revoke", Myself, None),
     rule("project.list", Myself, None),
+    rule("cluster.list", Myself, None),
+    // The agent WebSocket authenticates inside the protocol, not with a session or token.
+    rule("agent.connect", Public, None),
     // Installation-wide.
     rule("settings.read", Global, Some(Admin)),
     rule("settings.update", Global, Some(Owner)),
     rule("audit.read", Global, Some(Admin)),
     rule("user.totp_reset", Global, Some(Owner)),
     rule("project.create", Global, Some(Admin)),
+    rule("cluster.create", Global, Some(Admin)),
     // Inside one project.
     rule("project.read", Project, Some(Viewer)),
     rule("project.update", Project, Some(Admin)),
@@ -112,6 +116,17 @@ pub static RULES: &[Rule] = &[
     rule("project.member.list", Project, Some(Developer)),
     rule("project.member.set", Project, Some(Admin)),
     rule("project.member.remove", Project, Some(Admin)),
+    // Inside one cluster.
+    rule("cluster.read", Cluster, Some(Viewer)),
+    rule("cluster.delete", Cluster, Some(Admin)),
+    rule("cluster.epoch.confirm", Cluster, Some(Admin)),
+    rule("cluster.agent_update", Cluster, Some(Admin)),
+    rule("node.join_token.create", Cluster, Some(Admin)),
+    rule("node.list", Cluster, Some(Viewer)),
+    rule("node.read", Cluster, Some(Viewer)),
+    rule("node.metrics.read", Cluster, Some(Viewer)),
+    rule("node.revoke", Cluster, Some(Admin)),
+    rule("node.ip.confirm", Cluster, Some(Admin)),
 ];
 
 pub fn rule_for(action: &str) -> Option<&'static Rule> {
