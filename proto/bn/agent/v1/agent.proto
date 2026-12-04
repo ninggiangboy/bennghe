@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Protocol between the control plane and a node agent: protobuf `Envelope` messages in binary
+// WebSocket frames.
+//
+// Versioning: the control plane speaks protocol N fully with agents on N and N-1. Older agents
+// still authenticate but receive only `SelfUpdate`. That update-only channel is FROZEN: the
+// field numbers and shapes of `hello`, `challenge`, `auth`, `welcome`, `reject`, `enroll`,
+// `enrolled`, `self_update`, `job_result` and `ack` must keep working in every future version.
+syntax = "proto3";
+
+package bn.agent.v1;
+
+message Envelope {
+  // Sequence number chosen by the sender, unique within one connection.
+  uint64 id = 1;
+  // Sequence number of the message this one answers, or 0.
+  uint64 correlation_id = 2;
+
+  oneof payload {
+    // Frozen (handshake and update-only channel).
+    AgentHello hello = 10;
+    ServerChallenge challenge = 11;
+    AgentAuth auth = 12;
+    Welcome welcome = 13;
+    Reject reject = 14;
+    Enroll enroll = 15;
+    Enrolled enrolled = 16;
+    SelfUpdate self_update = 17;
+    JobResult job_result = 18;
+    Ack ack = 19;
+
+    // Protocol 1.
+    Heartbeat heartbeat = 30;
+    SignedDesiredState desired_state = 31;
+    ObservedState observed_state = 32;
+    Metrics metrics = 33;
+    AgentEvent event = 34;
+    JobLog job_log = 35;
+    SwarmJoinTokens swarm_join_tokens = 36;
+  }
+}
+
+// First message of every connection, from the agent.
+message AgentHello {
+  // Empty while enrolling.
+  string agent_id = 1;
+  string agent_version = 2;
+  uint32 protocol_major = 3;
+  uint32 protocol_minor = 4;
+  // 32 random bytes the control plane has to sign, so its answer cannot be replayed.
+  bytes agent_nonce = 5;
+  // Host (and port, if not the default) the agent dialled.
+  string server_host = 6;
+  NodeInfo node = 7;
+  AppliedState applied = 8;
+}
+
+message NodeInfo {
+  string hostname = 1;
+  string os = 2;
+  string arch = 3;
+  string kernel = 4;
+  string docker_version = 5;
+  string docker_api_version = 6;
+  uint32 cpus = 7;
+  uint64 memory_bytes = 8;
+}
+
+// What the agent has applied so far.
+message AppliedState {
+  string cp_epoch = 1;
+  uint64 revision = 2;
+  // The agent saw a new epoch and performs no deletions until an admin confirms.
+  bool holding = 3;
+}
+
+// The control plane proves it holds the key the agent pinned at enrolment.
+message ServerChallenge {
+  bytes server_nonce = 1;
+  bytes cp_public_key = 2;
+  bytes signature = 3;
+  uint32 protocol_major = 4;
+  string cp_instance_id = 5;
+}
+
+// The agent proves it holds its own key.
+message AgentAuth {
+  int64 timestamp_unix = 1;
+  bytes signature = 2;
+}
+
+enum SupportLevel {
+  SUPPORT_LEVEL_UNSPECIFIED = 0;
+  SUPPORT_LEVEL_FULL = 1;
+  SUPPORT_LEVEL_UPDATE_ONLY = 2;
+}
+
+message Welcome {
+  SupportLevel level = 1;
+  int64 server_time_unix = 2;
+}
+
+message Reject {
+  // Stable identifier such as `REVOKED` or `BAD_SIGNATURE`.
+  string code = 1;
+  string message = 2;
+}
+
+// Sent instead of `AgentAuth` by a new node, only after it has verified the control plane, so
+// the join token never reaches an impostor.
+message Enroll {
+  string token = 1;
+  bytes public_key = 2;
+  // Proof of possession of the private key.
+  bytes signature = 3;
+}
+
+message Enrolled {
+  string node_id = 1;
+  string cluster_id = 2;
+  string cluster_name = 3;
+}
+
+// Install another agent release. The agent verifies the release signature itself and reads the
+// version from the signed comment, so these fields cannot talk it into a downgrade.
+message SelfUpdate {
+  string job_id = 1;
+  string version = 2;
+  // Directory holding releases, for example `https://github.com/<org>/<repo>/releases/download`.
+  string base_url = 3;
+}
+
+message JobResult {
+  string item_id = 1;
+  string job_id = 2;
+  bool success = 3;
+  int32 exit_code = 4;
+  string message = 5;
+  int64 finished_at_unix_ms = 6;
+}
+
+// The control plane has durably stored these items; the agent may forget them.
+message Ack {
+  repeated string item_ids = 1;
+}
+
+message Heartbeat {
+  SwarmStatus swarm = 1;
+  AppliedState applied = 2;
+}
+
+message SwarmStatus {
+  bool active = 1;
+  string node_id = 2;
+  bool manager = 3;
+  bool leader = 4;
+}
+
+message SignedDesiredState {
+  // Encoded `DesiredState`.
+  bytes state = 1;
+  // Ed25519 signature of the control plane over the domain-separated `state` bytes.
+  bytes signature = 2;
+}
+
+message DesiredState {
+  string node_id = 1;
+  string cluster_id = 2;
+  // Changes when the control plane is restored from a backup.
+  string cp_epoch = 3;
+  uint64 revision = 4;
+  // An admin has accepted this epoch for this node; deletions are allowed again.
+  bool adoption_confirmed = 5;
+  NodeSpec node = 6;
+  // Present only for Swarm managers. Absent means "do not touch cluster resources".
+  ClusterSpec cluster = 7;
+}
+
+// State of one node, applied by that node's agent.
+message NodeSpec {
+  repeated ManagedFile files = 1;
+}
+
+message ManagedFile {
+  // Relative to the agent's managed directory.
+  string path = 1;
+  bytes content = 2;
+  uint32 mode = 3;
+}
+
+// Swarm-wide resources, applied only by the agent on the current Swarm leader.
+message ClusterSpec {
+  repeated NetworkSpec networks = 1;
+  repeated SecretSpec secrets = 2;
+  repeated ConfigSpec configs = 3;
+  repeated ServiceSpec services = 4;
+}
+
+message NetworkSpec {
+  string name = 1;
+  map<string, string> labels = 2;
+  map<string, string> options = 3;
+  bool internal = 4;
+}
+
+message SecretSpec {
+  string name = 1;
+  bytes data = 2;
+}
+
+message ConfigSpec {
+  string name = 1;
+  bytes data = 2;
+}
+
+message ServiceSpec {
+  string name = 1;
+  // A Docker Engine API `ServiceSpec` object as JSON.
+  bytes spec_json = 2;
+}
+
+message ObservedState {
+  AppliedState applied = 1;
+  repeated string files = 2;
+  repeated ObservedResource networks = 3;
+  repeated ObservedResource secrets = 4;
+  repeated ObservedResource configs = 5;
+  repeated ObservedResource services = 6;
+  repeated string errors = 7;
+}
+
+message ObservedResource {
+  string name = 1;
+  string id = 2;
+  bool managed = 3;
+  uint64 version = 4;
+}
+
+message Metrics {
+  string item_id = 1;
+  int64 at_unix_ms = 2;
+  double cpu_percent = 3;
+  uint64 memory_used_bytes = 4;
+  uint64 memory_total_bytes = 5;
+  uint64 disk_used_bytes = 6;
+  uint64 disk_total_bytes = 7;
+  double load1 = 8;
+  uint64 agent_rss_bytes = 9;
+  uint32 containers_running = 10;
+  double containers_cpu_percent = 11;
+  uint64 containers_memory_bytes = 12;
+}
+
+message AgentEvent {
+  string item_id = 1;
+  string kind = 2;
+  int64 at_unix_ms = 3;
+  string data_json = 4;
+}
+
+message JobLog {
+  string item_id = 1;
+  string job_id = 2;
+  bytes data = 3;
+  // Earlier output was dropped to stay within the outbox limit.
+  bool truncated = 4;
+}
+
+// Join tokens read from the Swarm. Accepted only from the node the control plane regards as
+// leader; stored from phase 3.
+message SwarmJoinTokens {
+  string worker = 1;
+  string manager = 2;
+  string manager_addr = 3;
+}
