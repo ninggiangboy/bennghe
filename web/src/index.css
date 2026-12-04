@@ -12,6 +12,11 @@
   --primary-foreground: oklch(0.99 0 0);
   --destructive: oklch(0.55 0.2 27);
   --ring: oklch(0.6 0.15 250);
+  --good: oklch(0.6 0.15 150);
+  --warning: oklch(0.72 0.15 75);
+  --chart-series: #257de0;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -26,6 +31,11 @@
     --primary-foreground: oklch(0.17 0.01 255);
     --destructive: oklch(0.7 0.18 27);
     --ring: oklch(0.7 0.14 250);
+    --good: oklch(0.72 0.15 150);
+    --warning: oklch(0.8 0.14 80);
+    --chart-series: #338ced;
+    --chart-grid: #303030;
+    --chart-axis: #474747;
   }
 }
 
@@ -40,6 +50,11 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-destructive: var(--destructive);
   --color-ring: var(--ring);
+  --color-good: var(--good);
+  --color-warning: var(--warning);
+  --color-chart-series: var(--chart-series);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-axis: var(--chart-axis);
 }
 
 body {

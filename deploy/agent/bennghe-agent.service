@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[Unit]
+Description=Bennghe node agent
+Documentation=https://github.com/ninggiangboy/bennghe
+Wants=network-online.target
+After=network-online.target docker.service
+# A node has to come back on its own, however long the trouble lasts.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+# Restores the previous release when a self-update did not confirm itself.
+ExecStartPre=/bin/sh /var/lib/bennghe-agent/bin/preflight.sh /var/lib/bennghe-agent
+ExecStart=/var/lib/bennghe-agent/bin/bennghe-agent run
+Restart=always
+RestartSec=2
+TimeoutStartSec=60
+# The agent pings from its event loop, so a hung agent is killed and restarted.
+WatchdogSec=30
+PrivateTmp=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
