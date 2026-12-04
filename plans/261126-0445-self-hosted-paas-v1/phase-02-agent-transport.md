@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Agent & Transport"
-status: pending
+status: in-progress
 priority: P1
 effort: "3.5w"
 dependencies: [1]
@@ -61,18 +61,21 @@ Agent Rust (một binary tĩnh musl, **rảnh ≤ 10 MB RSS trên VPS 512 MB**) 
 11. UI cụm/node + banner xác nhận.
 
 ## Todo
-- [ ] Proto + codegen
-- [ ] Handshake hai chiều + test âm
-- [ ] Authz theo loại message
-- [ ] Enroll + install script từ GitHub Releases
-- [ ] Session registry + heartbeat
-- [ ] Desired state ký số, revision, epoch, chế độ nhận lại
-- [ ] Reconciler node-scope + cluster-scope trên leader
-- [ ] Outbox có trần + watchdog disk
-- [ ] Metrics 24 giờ
-- [ ] Self-update minisign, watchdog, chống hạ cấp
-- [ ] RBAC/audit/sự kiện cho route mới
-- [ ] UI cụm/node
+- [x] Proto + codegen
+- [x] Handshake hai chiều + test âm
+- [x] Authz theo loại message
+- [x] Enroll + install script từ GitHub Releases
+- [x] Session registry + heartbeat
+- [x] Desired state ký số, revision, epoch, chế độ nhận lại
+- [x] Reconciler node-scope + cluster-scope trên leader
+- [x] Outbox có trần + watchdog disk
+- [x] Metrics 24 giờ
+- [x] Self-update minisign, watchdog, chống hạ cấp
+- [x] RBAC/audit/sự kiện cho route mới
+- [x] UI cụm/node
+- [ ] Còn mở, chưa kiểm chứng được: (1) RSS agent trên `x86_64` và trên VM 512 MB (Incus) — mới đo `aarch64` trên VM OrbStack: rảnh 2,1–3,0 MB, đỉnh 3,8 MB lúc tự cập nhật; (2) workflow `release-agent-dev.yml` chưa chạy (cần cặp khoá minisign); (3) job CI mới (Swarm thật, buf, shellcheck) chưa chạy; (4) chưa chạy kịch bản tắt control plane 10 phút / 48 giờ và restore database thật; (5) chưa chốt ngưỡng RSS đỉnh.
+
+[Báo cáo kiểm chứng](../reports/verification-261130-1719-phase-2-agent-transport.md) (2026-11-30), gồm cả các điểm làm khác plan.
 
 ## Success Criteria
 - Node mới trên VM sạch "online" trong dưới 2 phút từ lúc dán lệnh cài.
