@@ -73,7 +73,8 @@ Agent Rust (một binary tĩnh musl, **rảnh ≤ 10 MB RSS trên VPS 512 MB**) 
 - [x] Self-update minisign, watchdog, chống hạ cấp
 - [x] RBAC/audit/sự kiện cho route mới
 - [x] UI cụm/node
-- [ ] Còn mở, chưa kiểm chứng được: (1) RSS agent trên `x86_64` và trên VM 512 MB (Incus) — mới đo `aarch64` trên VM OrbStack: rảnh 2,1–3,0 MB, đỉnh 3,8 MB lúc tự cập nhật; (2) workflow `release-agent-dev.yml` chưa chạy (cần cặp khoá minisign); (3) job CI mới (Swarm thật, buf, shellcheck) chưa chạy; (4) chưa chạy kịch bản tắt control plane 10 phút / 48 giờ và restore database thật; (5) chưa chốt ngưỡng RSS đỉnh.
+- [x] CI chạy lần đầu trên PR #4 ([run 47391794732](https://github.com/ninggiangboy/bennghe/actions/runs/47391794732)): cả bốn job xanh, gồm job Swarm thật (reconciler chạy trên Docker Engine của runner), `buf` (lint + breaking) và `shellcheck`.
+- [ ] Còn mở, chưa kiểm chứng được: (1) RSS agent trên `x86_64` và trên VM 512 MB (Incus) — mới đo `aarch64` trên VM OrbStack: rảnh 2,1–3,0 MB, đỉnh 3,8 MB lúc tự cập nhật; (2) workflow `release-agent-dev.yml` chưa chạy (cần cặp khoá minisign); (3) chưa chạy kịch bản tắt control plane 10 phút / 48 giờ và restore database thật; (4) chưa chốt ngưỡng RSS đỉnh.
 
 [Báo cáo kiểm chứng](../reports/verification-261130-1719-phase-2-agent-transport.md) (2026-11-30), gồm cả các điểm làm khác plan.
 

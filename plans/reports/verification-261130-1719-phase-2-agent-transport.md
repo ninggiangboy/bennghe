@@ -74,7 +74,7 @@ Environment: an OrbStack Ubuntu 24.04 `aarch64` VM with systemd, the control pla
 
 - No independent review: no reviewer or simplifier subagent was run. The review was done in the same session as the implementation.
 - The release workflow has not run. It needs the minisign key pair and repository settings described in `docs/development.md`.
-- The new CI jobs (real Swarm, `buf`, `shellcheck`) have not run; nothing was pushed.
+- ~~The new CI jobs (real Swarm, `buf`, `shellcheck`) have not run; nothing was pushed.~~ Run on PR #4 ([47391794732](https://github.com/ninggiangboy/bennghe/actions/runs/47391794732)) and all four jobs passed, including the reconciler against the runner's real Swarm. `buf` now runs on the runner instead of in a container, because `buf breaking` clones the repository and a container sees the checkout as owned by another user.
 - No node is a Swarm manager until phase 3, so the control plane sends no cluster resources yet. The cluster-scope reconciler is exercised only by tests.
 
 ## Unresolved questions
