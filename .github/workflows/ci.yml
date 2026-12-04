@@ -52,6 +52,32 @@ jobs:
       - name: Access-control gate
         run: cargo nextest run -p bn-cp rbac::all_routes
 
+      # The runner is a throwaway machine, so a single-node Swarm on it is harmless.
+      - name: Reconciler against a real Swarm
+        run: |
+          docker swarm init --advertise-addr 127.0.0.1
+          cargo nextest run -p bn-agent --test swarm --run-ignored only
+
+  proto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Lint
+        run: docker run --rm -v "$PWD:/work" -w /work bufbuild/buf:1.50.0 lint
+      - name: No breaking protocol changes
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work bufbuild/buf:1.50.0 \
+            breaking --against ".git#ref=origin/${{ github.base_ref }}"
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck deploy/agent/*.sh deploy/install-controlplane.sh
+
   web:
     runs-on: ubuntu-latest
     defaults:
