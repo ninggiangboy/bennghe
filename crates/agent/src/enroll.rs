@@ -39,7 +39,7 @@ pub async fn enroll<E: Engine>(
     let key = identity::load_or_create(paths)?;
     let public_key = key.verifying_key().to_bytes().to_vec();
 
-    let node = node_info(engine).await;
+    let node = node_info(engine, paths).await;
     let mut socket = Socket::open(&server, conn::tls::client_config(ca_file.as_deref())?).await?;
     let hello = AgentHello {
         agent_id: String::new(),

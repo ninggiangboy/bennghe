@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set swarm_active = false where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21db14359182dc6a3f149aac618d8c4c26696cf188a2ea48cedad0d99e3d11be"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into node_removals (node_id, cluster_id, step, drain_deadline) values ($1, $2, 'drain', now() + interval '10 minutes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9a63cd67e3a37414a580db3b5c6db74936f43deef282fa99a5a43a6c0240503"
+}

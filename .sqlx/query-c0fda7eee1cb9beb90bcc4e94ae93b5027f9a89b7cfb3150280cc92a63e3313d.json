@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select j.id, j.cluster_id, c.name as cluster_name from join_tokens j join clusters c on c.id = j.cluster_id\n          where j.token_hash = $1 and j.used_at is null and j.expires_at > now() for update of j",
+  "query": "select j.id, j.cluster_id, c.name as cluster_name, c.wg_subnet, c.wg_mtu from join_tokens j\n           join clusters c on c.id = j.cluster_id\n          where j.token_hash = $1 and j.used_at is null and j.expires_at > now() for update of j",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,28 @@
             "name": "name"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "wg_subnet",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "clusters",
+            "name": "wg_subnet"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "wg_mtu",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "clusters",
+            "name": "wg_mtu"
+          }
+        }
       }
     ],
     "parameters": {
@@ -45,8 +67,10 @@
     "nullable": [
       false,
       false,
+      false,
+      true,
       false
     ]
   },
-  "hash": "82cf8376f46949d16065237e2c2c517d6d1ecda2be7d343d5ba6750818cc6fcc"
+  "hash": "c0fda7eee1cb9beb90bcc4e94ae93b5027f9a89b7cfb3150280cc92a63e3313d"
 }

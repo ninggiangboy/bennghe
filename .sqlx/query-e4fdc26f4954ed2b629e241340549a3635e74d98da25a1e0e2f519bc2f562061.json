@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select swarm_id from clusters where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "swarm_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "clusters",
+            "name": "swarm_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "e4fdc26f4954ed2b629e241340549a3635e74d98da25a1e0e2f519bc2f562061"
+}

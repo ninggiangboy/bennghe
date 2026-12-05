@@ -17,6 +17,10 @@ allow = [
     "BSL-1.0",
     "CDLA-Permissive-2.0",
     "AGPL-3.0-only",
+    # `wireguard-control` is LGPL-2.1-or-later. The `or-later` clause lets it be used under
+    # LGPL-3.0, which permits combining it with AGPL-3.0. Bennghe is built from source and is
+    # itself AGPL, so the relinking freedom the LGPL asks for is satisfied.
+    "LGPL-2.1-or-later",
 ]
 
 [bans]
@@ -31,6 +35,12 @@ ignore = [
     # `chrono` is flagged unmaintained, not vulnerable. `sqlx` and `graphile_worker` depend on it, so
     # it cannot be removed from the tree. Revisit when either moves to `time` or `jiff`.
     "RUSTSEC-2026-0543",
+    # The AVX-512 backend of `curve25519-dalek` can compute wrong results. It is only selected with
+    # nightly and an explicit backend (`unstable_avx512`) or `target-cpu=native` on an AVX-512
+    # machine. Releases are built on stable for musl with the default backend, so no build we ship
+    # contains it. It arrives through `x25519-dalek` in `wireguard-control`, and every published
+    # version of both is still in the affected range, so there is nothing to upgrade to yet.
+    "RUSTSEC-2026-0620",
 ]
 
 [sources]

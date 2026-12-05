@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update clusters set wg_subnet = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e324ab4e790123a2939e6f9c92cf75e4d5b331be4383dbe8c99e3361fdd2b76e"
+}

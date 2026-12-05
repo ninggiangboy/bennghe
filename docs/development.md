@@ -170,9 +170,22 @@ with Incus, for the phases that need real kernels. `test/lab/incus-down.sh` remo
 `test/spike/` holds the throwaway agent memory measurement from phase 1; its result is in
 `plans/reports/spike-agent-memory-261126.md`.
 
+A cluster needs at least two of those machines to test the mesh. The measured checks are:
+
+- a three-node cluster across two providers: `wg show` on each node lists the others, and
+  `docker node ls` shows three managers;
+- `bennghe-agent wg-up` after `systemctl disable --now docker` and a reboot, with the control plane
+  stopped: the interface comes back from `/var/lib/bennghe-agent/wg/` and Docker starts after it;
+- 50 MB through `bn-system` and through a network created by `docker stack deploy`, which is what
+  shows that `default-network-opts` applies to overlays (the plan's one unverified point here);
+- a new node receives no task until its `bn.ready` label appears.
+
 ## Notes
 
 - TypeScript is pinned to 5.9: `openapi-typescript` uses the TypeScript JavaScript API, which
   TypeScript 7 does not provide. Move to 7 when the generator supports it.
-- `cargo deny` ignores RUSTSEC-2026-0543 (`chrono` is unmaintained). `sqlx` and `graphile_worker`
-  depend on it; see `deny.toml`.
+- `cargo deny` ignores two advisories, each with its reason in `deny.toml`: RUSTSEC-2026-0543
+  (`chrono` is unmaintained, and `sqlx`/`graphile_worker` need it) and RUSTSEC-2026-0620 (an
+  AVX-512 bug in `curve25519-dalek`, reachable only from a nightly build with that backend; our
+  releases are stable musl builds).
+- `wireguard-control` is LGPL-2.1-or-later, so `deny.toml` allows that licence for it.

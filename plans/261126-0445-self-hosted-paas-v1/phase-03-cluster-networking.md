@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Cluster Networking"
-status: pending
+status: in-progress
 priority: P1
 effort: "2.8w"
 dependencies: [2]
@@ -47,15 +47,29 @@ Node trong một cụm (có thể khác nhà cung cấp) được nối bằng W
 8. UI cụm.
 
 ## Todo
-- [ ] Khoá WG + peer cục bộ, `bn-wg-up.service`, thứ tự với docker
-- [ ] Cấu hình WG idempotent
-- [ ] daemon.json + đo path MTU trước join
-- [ ] Swarm init/join, tạo lại ingress, bn-system
-- [ ] Firewall iptables + DOCKER-USER, fail closed
-- [ ] Cổng `bn.ready`
-- [ ] Vai trò, nhãn, drain, gỡ node an toàn
-- [ ] RBAC/audit cho route mới
-- [ ] UI cụm
+- [x] Khoá WG + peer cục bộ, `bn-wg-up.service`, thứ tự với docker
+- [x] Cấu hình WG idempotent
+- [x] daemon.json + đo path MTU trước join
+- [x] Swarm init/join, tạo lại ingress, bn-system (`bn-system` chờ phase 4 vì chưa có Traefik)
+- [x] Firewall iptables + DOCKER-USER, fail closed
+- [x] Cổng `bn.ready`
+- [x] Vai trò, nhãn, drain, gỡ node an toàn
+- [x] RBAC/audit cho route mới
+- [x] UI cụm
+
+Mã đã xong và test cục bộ xanh. **Chưa đóng phase:** các mục kiểm chứng dưới đây cần lab Incus
+ba VM và một cụm thật trên hai nhà cung cấp; ba trong số đó là tiêu chí thành công của phase:
+
+- Cụm 3 node trên 2 nhà cung cấp: ping qua IP WG, `docker node ls` thấy 3 manager.
+- Reboot một manager khi control plane tắt: node quay lại mesh và Swarm.
+- Tải 50 MB qua `bn-system` và qua overlay do `docker stack deploy` tạo (điểm `[UNVERIFIED]`
+  về `default-network-opts` của phase này).
+- nmap từ internet chỉ thấy 51820/udp và 22.
+- `bn.ready` giữ task khỏi node mới; gỡ node đang chạy database bị chặn.
+
+Điểm làm khác plan: địa chỉ overlay lưu dạng `text` (không dùng `inet`/`cidr`) để khỏi thêm
+feature `ipnetwork` của sqlx; `bn-system` và Traefik để phase 4; route `cluster.mtu.update` và
+`node.wg.override` thay cho thao tác "hạ MTU"/"ghi đè endpoint" chỉ có trên UI.
 
 ## Success Criteria
 - Cụm 3 node trên 2 nhà cung cấp: ping qua IP WG; `docker node ls` thấy 3 manager.

@@ -31,6 +31,7 @@ fn spec(replicas: u64) -> ClusterSpec {
         secrets: vec![SecretSpec { name: "bn-test-secret".into(), data: (0..=255).collect() }],
         configs: vec![ConfigSpec { name: "bn-test-config".into(), data: vec![0xfb, 0xff, 0xfe, b'x'] }],
         services: vec![ServiceSpec { name: "bn-test-service".into(), spec_json: service(replicas).to_string().into_bytes() }],
+        ..Default::default()
     }
 }
 

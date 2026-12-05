@@ -38,6 +38,24 @@ impl Paths {
     pub fn bin_dir(&self) -> PathBuf {
         self.data.join("bin")
     }
+    /// The WireGuard private key and the last applied peer list, so the interface can be rebuilt
+    /// at boot without the control plane.
+    pub fn wg_dir(&self) -> PathBuf {
+        self.data.join("wg")
+    }
+    pub fn wg_private_key(&self) -> PathBuf {
+        self.wg_dir().join("private.key")
+    }
+    pub fn wg_config(&self) -> PathBuf {
+        self.wg_dir().join("config.json")
+    }
+    /// The firewall rules last applied, restored by the agent when the host reboots.
+    pub fn firewall_dir(&self) -> PathBuf {
+        self.data.join("firewall")
+    }
+    pub fn firewall_config(&self) -> PathBuf {
+        self.firewall_dir().join("rules.json")
+    }
     pub fn binary(&self) -> PathBuf {
         self.bin_dir().join("bennghe-agent")
     }

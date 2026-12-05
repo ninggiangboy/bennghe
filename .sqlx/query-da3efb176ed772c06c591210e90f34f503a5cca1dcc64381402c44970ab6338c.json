@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set status = 'removing' where id = $1 and cluster_id = $2 and status <> 'revoked'\n           returning case when swarm_role = 'manager' then 'demote' else 'leave' end as \"step!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "step!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "da3efb176ed772c06c591210e90f34f503a5cca1dcc64381402c44970ab6338c"
+}

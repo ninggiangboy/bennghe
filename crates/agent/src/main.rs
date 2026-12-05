@@ -34,6 +34,9 @@ enum Command {
     },
     /// Connect and keep this node in its desired state.
     Run,
+    /// Rebuild `bn-wg0` from the local cache without the control plane. Used by
+    /// `bn-wg-up.service` before Docker starts.
+    WgUp,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -62,6 +65,12 @@ async fn execute(cli: Cli) -> anyhow::Result<()> {
                 // systemd starts the new binary (Restart=always).
                 Exit::Restart => Ok(()),
             }
+        }
+        Command::WgUp => {
+            // Fail closed: a node whose overlay cannot be rebuilt must not start Docker.
+            bn_agent::wg::up_from_cache(&paths)?;
+            bn_agent::firewall::restore_from_cache(&paths)?;
+            Ok(())
         }
     }
 }

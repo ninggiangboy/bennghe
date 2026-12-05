@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set status = 'online' where id = $1 and status = 'removing'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bab8291eb832cd97ae253475943a1bf26c21f2ff565635afd23ab4a52c02aba2"
+}

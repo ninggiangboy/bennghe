@@ -260,6 +260,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clusters/{cluster_id}/mtu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Changes the cluster's overlay MTU. The plan requires this to be explicit, because every
+         *     network has to be recreated for it to take effect.
+         */
+        post: operations["clusters_set_mtu"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clusters/{cluster_id}/nodes": {
         parameters: {
             query?: never;
@@ -286,7 +306,11 @@ export interface paths {
         get: operations["nodes_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Starts a safe removal: drain, demote, leave, forget. Refused while data would be lost without
+         *     a second confirmation.
+         */
+        delete: operations["nodes_remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -302,6 +326,43 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["nodes_confirm_ip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clusters/{cluster_id}/nodes/{node_id}/drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Takes a node out of scheduling or puts it back. Drain is wanted, not immediate: the agent
+         *     applies it and the next heartbeat confirms.
+         */
+        post: operations["nodes_drain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clusters/{cluster_id}/nodes/{node_id}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks a node as an ingress or build node. The readiness label itself belongs to the agent. */
+        post: operations["nodes_set_labels"];
         delete?: never;
         options?: never;
         head?: never;
@@ -324,6 +385,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clusters/{cluster_id}/nodes/{node_id}/removal-preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["nodes_removal_preflight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clusters/{cluster_id}/nodes/{node_id}/revoke": {
         parameters: {
             query?: never;
@@ -334,6 +411,56 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["nodes_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clusters/{cluster_id}/nodes/{node_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Promotes or demotes a node. Demoting the last of too few managers is refused. */
+        post: operations["nodes_set_role"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clusters/{cluster_id}/nodes/{node_id}/wg-endpoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Overrides the endpoint a peer publishes, for a node behind NAT or with a port forward. */
+        post: operations["nodes_set_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clusters/{cluster_id}/swarm-nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["clusters_swarm_nodes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -580,6 +707,9 @@ export interface components {
             /** @description The token itself. It is never shown again. */
             token: string;
         };
+        Drain: {
+            drain?: boolean;
+        };
         ErrorBody: {
             /** @description Stable identifier clients can switch on, for example `REAUTH_REQUIRED`. */
             code: string;
@@ -640,6 +770,9 @@ export interface components {
             /** @description The node has applied a newer state than the database knows. */
             ahead: boolean;
             arch: string;
+            /** @description `active` or `drain`. */
+            availability: string;
+            build: boolean;
             /** Format: double */
             cpu_percent?: number | null;
             /** Format: int32 */
@@ -656,6 +789,7 @@ export interface components {
             holding: boolean;
             /** Format: uuid */
             id: string;
+            ingress: boolean;
             is_leader: boolean;
             kernel: string;
             /** Format: date-time */
@@ -665,16 +799,22 @@ export interface components {
             /** Format: int64 */
             memory_used_bytes?: number | null;
             name: string;
+            /** @description Why the node is not ready, one line per unmet condition. */
+            not_ready: string[];
             os: string;
             /** @description The agent is too old to be managed and can only be updated. */
             outdated: boolean;
             /** @description A new source address waiting for confirmation. */
             pending_public_ip?: string | null;
             public_ip?: string | null;
-            /** @description `online`, `offline` or `revoked`. */
+            /** @description Set by the agent once WireGuard, the firewall and the registry files are in place. */
+            ready: boolean;
+            /** @description `online`, `offline`, `removing` or `revoked`. */
             status: string;
             /** @description `manager` or `worker`. */
             swarm_role: string;
+            /** @description This node's address in the WireGuard overlay, such as `10.77.0.2/24`. */
+            wg_address?: string | null;
         };
         Project: {
             /** Format: date-time */
@@ -696,6 +836,15 @@ export interface components {
             /** @description Shown once. Each works a single time if the authenticator is lost. */
             recovery_codes: string[];
         };
+        /** @description What blocks a removal, so the UI can offer to back up or move data first. */
+        RemovalPreflight: {
+            blocked: boolean;
+            reasons: string[];
+        };
+        RemoveNode: {
+            /** @description Typed by the admin to confirm that data on the node may be lost. */
+            confirmation: string;
+        };
         SecuritySettings: {
             /** @description Owners and admins must enable two-factor authentication before doing anything else. */
             require_2fa_for_admins: boolean;
@@ -716,8 +865,27 @@ export interface components {
             totp_enabled: boolean;
             user: components["schemas"]["UserSummary"];
         };
+        SetEndpoint: {
+            /** @description An address peers should dial instead of the detected public IP, such as `203.0.113.7:51820`. */
+            endpoint?: string | null;
+        };
+        SetLabels: {
+            build?: boolean | null;
+            ingress?: boolean | null;
+        };
         SetMember: {
             /** @description `admin`, `developer` or `viewer`. Owner is an installation-wide role and cannot be set here. */
+            role: string;
+        };
+        SetMtu: {
+            /**
+             * Format: int32
+             * @description New overlay MTU for the cluster. Lowering below 1420 is disruptive: networks are recreated.
+             */
+            mtu: number;
+        };
+        SetRole: {
+            /** @description `manager` or `worker`. */
             role: string;
         };
         SetupRequest: {
@@ -729,6 +897,17 @@ export interface components {
         };
         SetupStatus: {
             needs_setup: boolean;
+        };
+        SwarmNodeView: {
+            address: string;
+            availability: string;
+            hostname: string;
+            leader: boolean;
+            role: string;
+            state: string;
+            swarm_node_id: string;
+            /** Format: int32 */
+            tasks_running: number;
         };
         TotpEnrolment: {
             /** @description `otpauth://` URI to render as a QR code. */
@@ -1396,6 +1575,47 @@ export interface operations {
             };
         };
     };
+    clusters_set_mtu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Cluster id */
+                cluster_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetMtu"];
+            };
+        };
+        responses: {
+            /** @description Recorded; every node is told to rebuild its networks */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     nodes_list: {
         parameters: {
             query?: never;
@@ -1450,6 +1670,57 @@ export interface operations {
             };
         };
     };
+    nodes_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Cluster id */
+                cluster_id: string;
+                /** @description Node id */
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveNode"];
+            };
+        };
+        responses: {
+            /** @description Removal started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     nodes_confirm_ip: {
         parameters: {
             query?: never;
@@ -1465,6 +1736,76 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description New address accepted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    nodes_drain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Cluster id */
+                cluster_id: string;
+                /** @description Node id */
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Drain"];
+            };
+        };
+        responses: {
+            /** @description Recorded; the agent applies it */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    nodes_set_labels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Cluster id */
+                cluster_id: string;
+                /** @description Node id */
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLabels"];
+            };
+        };
+        responses: {
+            /** @description Changed */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1514,6 +1855,38 @@ export interface operations {
             };
         };
     };
+    nodes_removal_preflight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Cluster id */
+                cluster_id: string;
+                /** @description Node id */
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovalPreflight"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     nodes_revoke: {
         parameters: {
             query?: never;
@@ -1544,6 +1917,130 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    nodes_set_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Cluster id */
+                cluster_id: string;
+                /** @description Node id */
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRole"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    nodes_set_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Cluster id */
+                cluster_id: string;
+                /** @description Node id */
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEndpoint"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    clusters_swarm_nodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Cluster id */
+                cluster_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwarmNodeView"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

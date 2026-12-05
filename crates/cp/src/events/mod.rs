@@ -21,6 +21,11 @@ pub mod kind {
     pub const NODE_SESSION_FLAPPING: &str = "node.session_flapping";
     pub const NODE_IP_CHANGE_PENDING: &str = "node.ip_change_pending";
     pub const CLUSTER_AGENT_UPDATE_FAILED: &str = "cluster.agent_update_failed";
+    pub const NODE_SWARM_JOINED: &str = "node.swarm_joined";
+    pub const NODE_SWARM_LEFT: &str = "node.swarm_left";
+    pub const NODE_SWARM_ROLE: &str = "node.swarm_role";
+    pub const NODE_REMOVAL_BLOCKED: &str = "node.removal_blocked";
+    pub const SWARM_JOIN_TOKENS_ROTATED: &str = "swarm.join_tokens_rotated";
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

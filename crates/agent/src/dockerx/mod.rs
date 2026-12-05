@@ -49,6 +49,29 @@ pub struct SwarmView {
     pub node_id: String,
     pub manager: bool,
     pub leader: bool,
+    /// The node is draining.
+    pub drained: bool,
+}
+
+/// A Swarm node as reported by a manager, used for drain progress and safe removal checks.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SwarmNode {
+    pub id: String,
+    pub hostname: String,
+    pub address: String,
+    pub manager: bool,
+    pub drained: bool,
+    pub ready: bool,
+    pub tasks_running: u32,
+    pub leader: bool,
+}
+
+/// The join tokens of the Swarm, read only by the leader's agent.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct JoinTokens {
+    pub swarm_id: String,
+    pub worker: String,
+    pub manager: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -80,6 +103,8 @@ pub struct NetworkDefinition {
     pub labels: HashMap<String, String>,
     pub options: HashMap<String, String>,
     pub internal: bool,
+    /// The Swarm routing mesh network; only Docker creates it, but the MTU may force a rebuild.
+    pub ingress: bool,
 }
 
 pub trait Engine: Send + Sync + 'static {
@@ -94,6 +119,29 @@ pub trait Engine: Send + Sync + 'static {
     fn update_service(&self, id: &str, version: u64, spec: serde_json::Value) -> impl Future<Output = Result<()>> + Send;
     fn remove(&self, kind: Kind, id: &str) -> impl Future<Output = Result<()>> + Send;
     fn sample_containers(&self) -> impl Future<Output = Result<ContainerSample>> + Send;
+
+    // --- Swarm membership (phase 3) ---------------------------------------------------------
+
+    /// Initialises a new Swarm. `listen` is `10.77.0.2:2377`; `address` is the advertised one.
+    fn init_swarm(&self, listen: &str, address: &str, overlay_mtu: Option<u32>) -> impl Future<Output = Result<()>> + Send;
+    fn join_swarm(&self, listen: &str, address: &str, managers: &[String], token: &str) -> impl Future<Output = Result<()>> + Send;
+    fn leave_swarm(&self) -> impl Future<Output = Result<()>> + Send;
+    fn set_node_role(&self, node_id: &str, role: &str) -> impl Future<Output = Result<()>> + Send;
+    fn set_node_availability(&self, node_id: &str, availability: &str) -> impl Future<Output = Result<()>> + Send;
+    /// Nodes and their running tasks, as a manager sees them.
+    fn swarm_nodes(&self) -> impl Future<Output = Result<Vec<SwarmNode>>> + Send;
+    /// Join tokens and Swarm id; only a manager may ask.
+    fn join_tokens(&self) -> impl Future<Output = Result<JoinTokens>> + Send;
+    /// Deletes a node record from the Swarm after it has left.
+    fn forget_swarm_node(&self, node_id: &str) -> impl Future<Output = Result<()>> + Send;
+    /// Puts labels onto a Swarm node (`bn.ready`, `bn.ingress`, ...).
+    fn set_node_labels(&self, node_id: &str, labels: HashMap<String, String>) -> impl Future<Output = Result<()>> + Send;
+    /// Docker's firewall backend, such as `iptables` or `nftables`.
+    fn firewall_backend(&self) -> impl Future<Output = Result<Option<String>>> + Send;
+    /// The MTU the `ingress` routing-mesh network currently carries, if any.
+    fn ingress_mtu(&self) -> impl Future<Output = Result<Option<String>>> + Send;
+    /// Recreates `ingress` with the given MTU. Docker creates it at `swarm init` without one.
+    fn recreate_ingress(&self, mtu: u32) -> impl Future<Output = Result<()>> + Send;
 }
 
 pub fn api_supported(version: &str) -> bool {

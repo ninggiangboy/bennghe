@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set wg_endpoint = $3 where id = $1 and cluster_id = $2 and status not in ('revoked', 'removing')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b4dc96edbe732dbc6baa2e7ae2102927f4cf97a0afa546b7b595f6ddd04902e"
+}

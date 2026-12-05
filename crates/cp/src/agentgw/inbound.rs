@@ -87,7 +87,9 @@ pub async fn handle(app: &AppState, peer: &mut Peer, payload: Payload) -> Result
             observed_state(app, peer, observed).await?;
             Ok(Vec::new())
         }
-        // Authorised, and stored from phase 3 when the Swarm exists.
+        // The leader reports the tokens as a `swarm.join_tokens` event, which has an id and is
+        // therefore acknowledged. This message is still accepted from a leader for compatibility
+        // and ignored, so two storage paths can never disagree.
         Payload::SwarmJoinTokens(_) => Ok(Vec::new()),
         _ => Ok(Vec::new()),
     }
@@ -101,15 +103,26 @@ async fn heartbeat(app: &AppState, peer: &Peer, beat: Heartbeat) -> Result<(), s
         return Ok(());
     }
     node::report_applied(&app.pool, peer.node_id, app.identity.epoch, &beat.applied.unwrap_or_default()).await?;
-    if beat.swarm.is_some_and(|s| s.leader) {
-        // Only a node the control plane made a manager can claim leadership.
+    if let Some(swarm) = &beat.swarm {
+        // The Swarm state says whether a joining node got in, and whether a drain finished.
         sqlx::query!(
-            "update clusters c set leader_node_id = n.id from nodes n
-              where n.id = $1 and n.cluster_id = c.id and n.swarm_role = 'manager' and c.leader_node_id is distinct from n.id",
-            peer.node_id
+            "update nodes set swarm_active = $2, drained = $3 where id = $1 and status <> 'revoked'",
+            peer.node_id,
+            swarm.active,
+            swarm.drained
         )
         .execute(&app.pool)
         .await?;
+        if swarm.leader {
+            // Only a node the control plane made a manager can claim leadership.
+            sqlx::query!(
+                "update clusters c set leader_node_id = n.id from nodes n
+                  where n.id = $1 and n.cluster_id = c.id and n.swarm_role = 'manager' and c.leader_node_id is distinct from n.id",
+                peer.node_id
+            )
+            .execute(&app.pool)
+            .await?;
+        }
     }
     Ok(())
 }
@@ -124,6 +137,11 @@ async fn store_event(app: &AppState, peer: &Peer, event: AgentEvent) -> Result<V
         serde_json::from_str(&event.data_json).unwrap_or_else(|_| json!({}))
     };
     let kind: String = event.kind.chars().take(100).collect();
+    // The leader reports the Swarm join tokens as an event; they are sealed and kept, never
+    // stored as they arrived.
+    if kind == JOIN_TOKENS_EVENT && peer.level == Level::Full {
+        store_swarm_tokens(app, peer, &data).await?;
+    }
     sqlx::query!(
         "insert into agent_events (item_id, node_id, kind, occurred_at, data) values ($1, $2, $3, $4, $5)
          on conflict (item_id) do nothing",
@@ -136,6 +154,56 @@ async fn store_event(app: &AppState, peer: &Peer, event: AgentEvent) -> Result<V
     .execute(&app.pool)
     .await?;
     Ok(vec![event.item_id])
+}
+
+/// Stored join tokens, encrypted with the master key and bound to the cluster row.
+pub const JOIN_TOKENS_EVENT: &str = "swarm.join_tokens";
+
+/// Stores tokens read from the Swarm. Only the node the control plane made leader may report
+/// them, which the agent's authorisation already enforces for `SwarmJoinTokens`; an event is
+/// the same information, so the same check applies here.
+async fn store_swarm_tokens(app: &AppState, peer: &Peer, data: &Value) -> Result<(), sqlx::Error> {
+    let token = |key: &str| data.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let worker = token("worker");
+    let manager = token("manager");
+    if worker.is_empty() || manager.is_empty() {
+        return Ok(());
+    }
+    let leader = sqlx::query_scalar!(
+        r#"select exists(select 1 from clusters where id = $1 and leader_node_id = $2) as "e!""#,
+        peer.cluster_id,
+        peer.node_id
+    )
+    .fetch_one(&app.pool)
+    .await?;
+    if !leader {
+        tracing::warn!(node_id = %peer.node_id, "ignoring join tokens from a node that is not the leader");
+        return Ok(());
+    }
+    let aad = format!("clusters:swarm_tokens:{}", peer.cluster_id);
+    let seal = |value: &str| {
+        app.secrets.seal(&aad, value.as_bytes()).map_err(|e| {
+            tracing::error!(error = %e, "sealing the Swarm join tokens failed");
+            sqlx::Error::Protocol("sealing the Swarm join tokens failed".into())
+        })
+    };
+    let worker = seal(&worker)?;
+    let manager = seal(&manager)?;
+    sqlx::query!(
+        "update clusters set swarm_id = coalesce(nullif($2::text, ''), swarm_id), swarm_manager_addr = nullif($3::text, ''),
+                          swarm_token_key_id = $4, swarm_worker_token = $5, swarm_manager_token = $6
+          where id = $1",
+        peer.cluster_id,
+        token("swarm_id"),
+        token("manager_addr"),
+        worker.key_id,
+        worker.data,
+        manager.data
+    )
+    .execute(&app.pool)
+    .await?;
+    tracing::info!(cluster_id = %peer.cluster_id, "stored the Swarm join tokens");
+    Ok(())
 }
 
 struct Job {
@@ -220,10 +288,61 @@ async fn observed_state(app: &AppState, peer: &Peer, observed: ObservedState) ->
         secrets = observed.secrets.len(),
         configs = observed.configs.len(),
         services = observed.services.len(),
+        ready = observed.ready,
         "observed state"
     );
+    // The readiness gate decides whether services may be scheduled here, so it is stored even
+    // when it says no.
+    let not_ready: Vec<String> = observed.not_ready.iter().take(10).cloned().collect();
+    sqlx::query!(
+        "update nodes set ready = $2, not_ready = $3 where id = $1 and status <> 'revoked'",
+        peer.node_id,
+        observed.ready,
+        &not_ready
+    )
+    .execute(&app.pool)
+    .await?;
+    if let Some(swarm) = &observed.swarm {
+        sqlx::query!(
+            "update nodes set swarm_active = $2, drained = $3 where id = $1 and status <> 'revoked'",
+            peer.node_id,
+            swarm.active,
+            swarm.drained
+        )
+        .execute(&app.pool)
+        .await?;
+    }
+    // The leader reports the Swarm's nodes so the UI can show drain progress. Stored as a
+    // snapshot, replaced on every report.
+    if !observed.swarm_nodes.is_empty() {
+        replace_swarm_nodes(app, peer, &observed.swarm_nodes).await?;
+    }
     if let Some(applied) = observed.applied {
         node::report_applied(&app.pool, peer.node_id, app.identity.epoch, &applied).await?;
     }
     Ok(())
+}
+
+/// Replaces the stored Swarm node list of a cluster with what the leader just reported.
+async fn replace_swarm_nodes(app: &AppState, peer: &Peer, nodes: &[bn_proto::agent::SwarmNodeReport]) -> Result<(), sqlx::Error> {
+    let mut tx = app.pool.begin().await?;
+    sqlx::query!("delete from swarm_nodes where cluster_id = $1", peer.cluster_id).execute(&mut *tx).await?;
+    for node in nodes {
+        sqlx::query!(
+            "insert into swarm_nodes (cluster_id, swarm_node_id, hostname, address, role, availability, state, tasks_running, leader)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict do nothing",
+            peer.cluster_id,
+            node.node_id,
+            node.hostname,
+            node.address,
+            node.role,
+            node.availability,
+            node.state,
+            i32::try_from(node.tasks_running).unwrap_or(i32::MAX),
+            node.leader
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
 }

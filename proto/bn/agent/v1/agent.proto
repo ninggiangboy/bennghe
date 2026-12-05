@@ -64,6 +64,8 @@ message NodeInfo {
   string docker_api_version = 6;
   uint32 cpus = 7;
   uint64 memory_bytes = 8;
+  // Base64 WireGuard public key. The private key never leaves the node.
+  string wg_public_key = 9;
 }
 
 // What the agent has applied so far.
@@ -154,6 +156,8 @@ message SwarmStatus {
   string node_id = 2;
   bool manager = 3;
   bool leader = 4;
+  // Set while a node is draining, so the UI can show progress.
+  bool drained = 5;
 }
 
 message SignedDesiredState {
@@ -179,6 +183,84 @@ message DesiredState {
 // State of one node, applied by that node's agent.
 message NodeSpec {
   repeated ManagedFile files = 1;
+  // WireGuard configuration for the mesh. Absent until the control plane allocates an address.
+  WireguardSpec wireguard = 2;
+  // Firewall rules for the node. Absent means "leave the existing rules".
+  FirewallSpec firewall = 3;
+  // The Swarm this node belongs to, and the role it should hold.
+  SwarmSpec swarm = 4;
+  // Host name of the cluster registry, written into `/etc/hosts`. Empty until phase 5.
+  string registry_host = 5;
+  // PEM of the registry's CA, installed under `/etc/docker/certs.d`. Empty until phase 5.
+  bytes registry_ca = 6;
+}
+
+message WireguardSpec {
+  // Interface name, always `bn-wg0`.
+  string interface = 1;
+  // The node's own address, such as `10.77.0.2/24`.
+  string address = 2;
+  int32 mtu = 3;
+  int32 listen_port = 4;
+  repeated WireguardPeer peers = 5;
+  // The control plane refuses a join whose path MTU is below this; the agent measures first.
+  int32 required_mtu = 6;
+}
+
+message WireguardPeer {
+  // Base64 public key.
+  string public_key = 1;
+  // `203.0.113.5:51820`, or empty for a peer that only dials out.
+  string endpoint = 2;
+  // Allowed IPs in CIDR notation, one per peer address.
+  repeated string allowed_ips = 3;
+  // Set for nodes behind NAT that may not be reachable directly.
+  bool keepalive = 4;
+}
+
+message FirewallSpec {
+  // Ports opened on the overlay for Swarm, such as `2377/tcp`.
+  repeated string overlay_ports = 1;
+  // The WireGuard listen port, opened on every interface.
+  int32 wireguard_port = 2;
+  // Publish ports that may be reached from the internet, such as `80/tcp` and `443/tcp`.
+  repeated string public_ports = 3;
+  // Extra ports an admin opened for a database (phase 7). Kept here so one rule set applies.
+  repeated string public_extra_ports = 4;
+}
+
+message SwarmSpec {
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    ROLE_WORKER = 1;
+    ROLE_MANAGER = 2;
+  }
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    // The first node of the cluster initialises the Swarm.
+    ACTION_INIT = 1;
+    ACTION_JOIN = 2;
+    // Demote before leaving; handled by the control plane.
+    ACTION_PROMOTE = 3;
+    ACTION_DEMOTE = 4;
+    ACTION_DRAIN = 5;
+    ACTION_ACTIVATE = 6;
+    ACTION_LEAVE = 7;
+  }
+  Action action = 1;
+  Role role = 2;
+  // The address the Swarm advertises and listens on, the node's WireGuard address.
+  string advertise_address = 3;
+  // Token to join with. Sent only over the signed channel and never stored on the node.
+  string join_token = 4;
+  // Managers the node should try to join, such as `10.77.0.1:2377`.
+  repeated string manager_addresses = 5;
+  // The node the control plane wants to be leader; used to decide who initialises.
+  bool should_init = 6;
+  // Availability while draining or activating.
+  bool admin_drain = 7;
+  // The network to recreate with the cluster MTU after the Swarm exists.
+  int32 overlay_mtu = 8;
 }
 
 message ManagedFile {
@@ -194,6 +276,17 @@ message ClusterSpec {
   repeated SecretSpec secrets = 2;
   repeated ConfigSpec configs = 3;
   repeated ServiceSpec services = 4;
+  // Labels the leader should put on Swarm nodes; only `bn.*` keys are managed.
+  repeated SwarmNodeLabels node_labels = 5;
+  // Swarm nodes to remove after they have left.
+  repeated string forget_node_ids = 6;
+  // The cluster's overlay MTU, used when creating or recreating platform networks.
+  int32 overlay_mtu = 7;
+}
+
+message SwarmNodeLabels {
+  string node_id = 1;
+  map<string, string> labels = 2;
 }
 
 message NetworkSpec {
@@ -227,6 +320,44 @@ message ObservedState {
   repeated ObservedResource configs = 5;
   repeated ObservedResource services = 6;
   repeated string errors = 7;
+  // Whether the node meets every condition for `bn.ready`.
+  bool ready = 8;
+  // Why the node is not ready, one line per unmet condition.
+  repeated string not_ready = 9;
+  // WireGuard as the node sees it.
+  WireguardStatus wireguard = 10;
+  // Swarm as the node sees it.
+  SwarmStatus swarm = 11;
+  // Docker's firewall backend, such as `iptables` or `nftables`.
+  string firewall_backend = 12;
+  // Swarm nodes and the tasks running on each, reported by every manager so the control plane
+  // can show drain progress and check a removal before it starts.
+  repeated SwarmNodeReport swarm_nodes = 13;
+}
+
+message SwarmNodeReport {
+  string node_id = 1;
+  string hostname = 2;
+  string address = 3;
+  // `manager` or `worker`.
+  string role = 4;
+  // `active`, `pause` or `drain`.
+  string availability = 5;
+  // `ready`, `down` or `unknown`.
+  string state = 6;
+  uint32 tasks_running = 7;
+  bool leader = 8;
+}
+
+message WireguardStatus {
+  bool up = 1;
+  string public_key = 2;
+  string address = 3;
+  int32 listen_port = 4;
+  int32 mtu = 5;
+  // Peers with a handshake in the last few minutes.
+  int32 peers_connected = 6;
+  int32 peers_configured = 7;
 }
 
 message ObservedResource {
@@ -272,4 +403,5 @@ message SwarmJoinTokens {
   string worker = 1;
   string manager = 2;
   string manager_addr = 3;
+  string swarm_id = 4;
 }

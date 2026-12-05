@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set ingress = coalesce($3, ingress), build = coalesce($4, build)\n          where id = $1 and cluster_id = $2 and status not in ('revoked', 'removing')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "432068e1b4e8113611a8c2c2b54092e2948d0d186e878fb848999ac11d5d14c2"
+}

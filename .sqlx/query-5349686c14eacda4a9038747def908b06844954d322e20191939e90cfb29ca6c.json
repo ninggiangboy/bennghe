@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set availability = $3 where id = $1 and cluster_id = $2 and status not in ('revoked', 'removing')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5349686c14eacda4a9038747def908b06844954d322e20191939e90cfb29ca6c"
+}

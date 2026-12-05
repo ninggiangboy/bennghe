@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set ready = $2, not_ready = $3 where id = $1 and status <> 'revoked'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d19678355feab453c4d9f7b4c36403958379e21ab8859b507724fa38592f98df"
+}

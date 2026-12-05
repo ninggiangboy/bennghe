@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set swarm_role = 'worker' where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e836f49335a1adf6f309d7cd3931b29581be1e3dc9a33626c95661ccc5a9fa06"
+}

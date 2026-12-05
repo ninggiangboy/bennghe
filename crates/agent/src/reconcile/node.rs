@@ -101,12 +101,12 @@ mod tests {
     #[test]
     fn writes_updates_and_removes_files() {
         let root = crate::testing::tempdir().join("files");
-        let spec = NodeSpec { files: vec![file("traefik/a.yml", "1"), file("b", "2")] };
+        let spec = NodeSpec { files: vec![file("traefik/a.yml", "1"), file("b", "2")], ..Default::default() };
         assert_eq!(apply_node(&root, &spec, true), Report { changed: 2, errors: vec![] });
         assert_eq!(apply_node(&root, &spec, true).changed, 0, "a second pass does nothing");
         assert_eq!(fs::metadata(root.join("b")).unwrap().permissions().mode() & 0o777, 0o600);
 
-        let next = NodeSpec { files: vec![file("traefik/a.yml", "3")] };
+        let next = NodeSpec { files: vec![file("traefik/a.yml", "3")], ..Default::default() };
         assert_eq!(apply_node(&root, &next, true).changed, 2);
         assert_eq!(list_files(&root), ["traefik/a.yml"]);
         assert_eq!(fs::read_to_string(root.join("traefik/a.yml")).unwrap(), "3");
@@ -115,8 +115,8 @@ mod tests {
     #[test]
     fn nothing_is_removed_while_deletions_are_held() {
         let root = crate::testing::tempdir().join("files");
-        apply_node(&root, &NodeSpec { files: vec![file("keep", "1")] }, true);
-        let report = apply_node(&root, &NodeSpec { files: vec![file("new", "2")] }, false);
+        apply_node(&root, &NodeSpec { files: vec![file("keep", "1")], ..Default::default() }, true);
+        let report = apply_node(&root, &NodeSpec { files: vec![file("new", "2")], ..Default::default() }, false);
         assert_eq!(report.changed, 1);
         assert_eq!(list_files(&root), ["keep", "new"]);
     }
@@ -125,7 +125,10 @@ mod tests {
     fn paths_cannot_escape_the_managed_directory() {
         let base = crate::testing::tempdir();
         let root = base.join("files");
-        let spec = NodeSpec { files: vec![file("../escape", "x"), file("/etc/passwd", "x"), file("a/../../b", "x"), file("", "x")] };
+        let spec = NodeSpec {
+            files: vec![file("../escape", "x"), file("/etc/passwd", "x"), file("a/../../b", "x"), file("", "x")],
+            ..Default::default()
+        };
         let report = apply_node(&root, &spec, true);
         assert_eq!((report.changed, report.errors.len()), (0, 4));
         assert!(!base.join("escape").exists() && !base.join("b").exists());

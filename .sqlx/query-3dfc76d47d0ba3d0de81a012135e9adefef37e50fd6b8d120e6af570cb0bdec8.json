@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into nodes (cluster_id, name, public_key, adopted_epoch, hostname, public_ip)\n         values ($1, $2, $3, $4, $5, $6) returning id",
+  "query": "insert into nodes (cluster_id, name, public_key, adopted_epoch, hostname, public_ip, wg_address, wg_public_key)\n         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
   "describe": {
     "columns": [
       {
@@ -22,6 +22,8 @@
         "Bytea",
         "Uuid",
         "Text",
+        "Text",
+        "Text",
         "Text"
       ]
     },
@@ -29,5 +31,5 @@
       false
     ]
   },
-  "hash": "27c5671c204190db6ba52a5a76a9695acbacbcbe45ee193ce44e6eb016408c30"
+  "hash": "3dfc76d47d0ba3d0de81a012135e9adefef37e50fd6b8d120e6af570cb0bdec8"
 }

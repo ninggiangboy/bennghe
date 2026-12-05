@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into memberships (user_id, scope, scope_id, role) values ($1, 'cluster', $2, 'viewer')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a0ec56b6da635d9e4dfbcd0bad3bec291a95043daa5a07a4dc4b109c1faa036"
+}

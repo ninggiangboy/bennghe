@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set wg_public_key = 'KEYB', public_ip = '203.0.113.3' where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2182c8f9e938da2c05c99dfee62f05463e7333dafa85ab6d9b331832b311f8e"
+}
