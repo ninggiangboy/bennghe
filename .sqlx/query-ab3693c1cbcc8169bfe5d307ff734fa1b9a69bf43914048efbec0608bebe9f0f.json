@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update nodes set status = 'revoked', removed_at = now(), wg_address = null, ready = false\n          where id = $1 and status <> 'revoked'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab3693c1cbcc8169bfe5d307ff734fa1b9a69bf43914048efbec0608bebe9f0f"
+}

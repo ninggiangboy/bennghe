@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update node_removals set step = $2, error = null where node_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7108db9e77a49d3f835a7c0e6dcc66645ac8d8233e69db4490fd86a92e00d9bc"
+}

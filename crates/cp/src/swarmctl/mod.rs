@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Swarm decisions the control plane makes about a cluster: which node initialises, who is a
 //! manager, drain and removal. The agent carries the decision out; this module only decides.
+pub mod removal;
 use std::collections::HashMap;
 
 use bn_proto::agent::{SwarmNodeLabels, swarm_spec};

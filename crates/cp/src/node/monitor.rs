@@ -31,6 +31,9 @@ pub async fn run(app: AppState) {
         if let Err(e) = rollout::tick(&app).await {
             tracing::warn!(error = %e, "agent rollout step failed");
         }
+        if let Err(e) = crate::swarmctl::removal::tick(&app).await {
+            tracing::warn!(error = %e, "node removal step failed");
+        }
         if last_purge.is_none_or(|t| t.elapsed() >= Duration::from_secs(600)) {
             last_purge = Some(Instant::now());
             if let Err(e) = purge(&app).await {
