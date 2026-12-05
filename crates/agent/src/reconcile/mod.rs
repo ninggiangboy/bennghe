@@ -2,12 +2,14 @@
 //! Brings the machine (node scope) and, on the Swarm leader, the cluster (cluster scope) to the
 //! desired state. This is the only place that creates or removes anything.
 mod cluster;
+mod network;
 mod node;
 
 pub use cluster::apply_cluster;
+pub use network::{Outcome as NetworkOutcome, apply as apply_network};
 pub use node::{apply_node, list_files};
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, Clone)]
 pub struct Report {
     pub changed: usize,
     pub errors: Vec<String>,

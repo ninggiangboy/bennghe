@@ -87,7 +87,7 @@ fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-pub(crate) async fn node_info<E: Engine>(engine: &E) -> NodeInfo {
+pub(crate) async fn node_info<E: Engine>(engine: &E, paths: &crate::config::Paths) -> NodeInfo {
     let uname = rustix::system::uname();
     let os = std::fs::read_to_string("/etc/os-release")
         .ok()
@@ -97,6 +97,8 @@ pub(crate) async fn node_info<E: Engine>(engine: &E) -> NodeInfo {
     if !docker.api_version.is_empty() && !api_supported(&docker.api_version) {
         tracing::error!(api = %docker.api_version, "the Docker Engine API is older than 1.44; upgrade Docker");
     }
+    // The key may not exist yet; it is created on the first connection.
+    let wg_public_key = crate::wg::public_key(paths).unwrap_or_default();
     NodeInfo {
         hostname: uname.nodename().to_string_lossy().into_owned(),
         os,
@@ -106,11 +108,14 @@ pub(crate) async fn node_info<E: Engine>(engine: &E) -> NodeInfo {
         docker_api_version: docker.api_version,
         cpus: std::thread::available_parallelism().map_or(1, |n| u32::try_from(n.get()).unwrap_or(1)),
         memory_bytes: metrics::memory_total(),
+        wg_public_key,
     }
 }
 
 struct Shared<E> {
     paths: Paths,
+    /// Where the node files go; tests replace this with a temporary directory.
+    system: crate::nodeprep::SystemPaths,
     config: AgentConfig,
     key: SigningKey,
     engine: E,
@@ -174,7 +179,7 @@ impl<E: Engine> Shared<E> {
     fn heartbeat(&self) -> Heartbeat {
         let s = self.swarm.lock().expect("swarm lock").clone();
         Heartbeat {
-            swarm: Some(SwarmStatus { active: s.active, node_id: s.node_id, manager: s.manager, leader: s.leader }),
+            swarm: Some(SwarmStatus { active: s.active, node_id: s.node_id, manager: s.manager, leader: s.leader, drained: s.drained }),
             applied: Some(self.applied_message()),
         }
     }
@@ -256,7 +261,7 @@ impl<E: Engine> Shared<E> {
         let transport = |e: &dyn std::fmt::Display| ConnectionError::Transport(e.to_string());
         let server = Server::parse(&self.config.server).map_err(|e| transport(&e))?;
         // Asked before dialling: a slow Docker daemon must not use up the handshake timeout.
-        let node = node_info(&self.engine).await;
+        let node = node_info(&self.engine, &self.paths).await;
         let mut socket = Socket::open(&server, self.tls.clone()).await?;
         let hello = AgentHello {
             agent_id: self.config.node_id.clone(),
@@ -375,14 +380,23 @@ impl<E: Engine> Shared<E> {
                 continue;
             };
             let deletions = !self.applied().holding;
-            let node = reconcile::apply_node(&self.paths.managed_files(), &state.node.unwrap_or_default(), deletions);
-            let node_ok = node.errors.is_empty();
-            let mut errors = node.errors;
+            let spec = state.node.clone().unwrap_or_default();
+
+            // Networking first: files Docker needs, the interface, the firewall, Swarm membership.
+            let network = reconcile::apply_network(&self.paths, &self.system, &self.engine, &spec).await;
+            let mut errors = network.report.errors.clone();
+
+            let node = reconcile::apply_node(&self.paths.managed_files(), &spec, deletions);
+            let node_ok = node.errors.is_empty() && errors.is_empty();
+            errors.extend(node.errors);
+
             if let Some(cluster) = &state.cluster {
                 match self.engine.swarm().await {
                     // Cluster resources have exactly one writer: the agent on the leader.
                     Ok(swarm) if swarm.leader => {
-                        errors.extend(reconcile::apply_cluster(&self.engine, cluster, deletions).await.errors);
+                        let report = reconcile::apply_cluster(&self.engine, cluster, deletions).await;
+                        errors.extend(report.errors);
+                        self.lead(cluster, &network).await;
                     }
                     Ok(_) => {}
                     Err(e) => errors.push(format!("reading the Swarm state: {e}")),
@@ -397,7 +411,7 @@ impl<E: Engine> Shared<E> {
             // Report once per state received over this process's connections.
             if received > handled {
                 handled = received;
-                let observed = self.observe(errors).await;
+                let observed = self.observe(errors, &network).await;
                 *self.observed.lock().expect("observed lock") = Some(observed);
                 self.outbound.notify_one();
                 if node_ok {
@@ -407,14 +421,55 @@ impl<E: Engine> Shared<E> {
         }
     }
 
-    async fn observe(&self, errors: Vec<String>) -> ObservedState {
+    /// The leader's extra duties: hand the join tokens to the control plane, put the readiness
+    /// labels on nodes and forget nodes that have left.
+    async fn lead(&self, cluster: &bn_proto::agent::ClusterSpec, network: &reconcile::NetworkOutcome) {
+        if let Ok(tokens) = self.engine.join_tokens().await {
+            self.push(Item::Event(AgentEvent {
+                item_id: new_id(),
+                kind: "swarm.join_tokens".into(),
+                at_unix_ms: now_ms(),
+                data_json: serde_json::json!({
+                    "swarm_id": tokens.swarm_id,
+                    "worker": tokens.worker,
+                    "manager": tokens.manager,
+                    "manager_addr": network.wireguard.address,
+                })
+                .to_string(),
+            }));
+        }
+        for labels in &cluster.node_labels {
+            if let Err(e) = self.engine.set_node_labels(&labels.node_id, labels.labels.clone()).await {
+                tracing::warn!(node = %labels.node_id, error = %e, "could not set Swarm node labels");
+            }
+        }
+        for node in &cluster.forget_node_ids {
+            if let Err(e) = self.engine.forget_swarm_node(node).await {
+                tracing::warn!(node = %node, error = %e, "could not forget a Swarm node");
+            }
+        }
+    }
+
+    async fn observe(&self, errors: Vec<String>, network: &reconcile::NetworkOutcome) -> ObservedState {
+        let swarm = self.engine.swarm().await.unwrap_or_default();
         let mut observed = ObservedState {
             applied: Some(self.applied_message()),
             files: reconcile::list_files(&self.paths.managed_files()),
             errors,
+            ready: network.not_ready.is_empty(),
+            not_ready: network.not_ready.clone(),
+            wireguard: Some(network.wireguard.clone().into_proto()),
+            swarm: Some(SwarmStatus {
+                active: swarm.active,
+                node_id: swarm.node_id.clone(),
+                manager: swarm.manager,
+                leader: swarm.leader,
+                drained: swarm.drained,
+            }),
+            firewall_backend: network.firewall_backend.clone().unwrap_or_default(),
             ..Default::default()
         };
-        if !self.engine.swarm().await.is_ok_and(|s| s.manager) {
+        if !swarm.manager {
             return observed;
         }
         for kind in [Kind::Network, Kind::Secret, Kind::Config, Kind::Service] {
@@ -525,6 +580,11 @@ impl<E: Engine> Shared<E> {
 impl<E: Engine> Agent<E> {
     /// Opens the state of an enrolled node.
     pub fn open(paths: Paths, engine: E, options: Options) -> anyhow::Result<Self> {
+        Self::open_with(paths, crate::nodeprep::SystemPaths::default(), engine, options)
+    }
+
+    /// `open` with explicit system paths, so unit tests never touch `/etc` or `/var`.
+    pub fn open_with(paths: Paths, system: crate::nodeprep::SystemPaths, engine: E, options: Options) -> anyhow::Result<Self> {
         let config = AgentConfig::load(&paths)?;
         let key = identity::load(&paths)?;
         let store = Store::open(&paths.state(), options.outbox_limit).context("opening state.db")?;
@@ -533,6 +593,7 @@ impl<E: Engine> Agent<E> {
         let (update_queue, updates) = mpsc::channel(1);
         let shared = Arc::new(Shared {
             paths,
+            system,
             config,
             key,
             engine,

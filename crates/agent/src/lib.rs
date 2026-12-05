@@ -7,15 +7,19 @@ pub mod config;
 pub mod conn;
 pub mod dockerx;
 mod enroll;
+pub mod firewall;
 pub mod identity;
 pub mod localstate;
 pub mod metrics;
+pub mod nodeprep;
 pub mod reconcile;
 mod runtime;
 mod sdnotify;
 pub mod selfupdate;
+pub mod swarm;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod wg;
 
 pub use enroll::enroll;
 #[cfg(feature = "testing")]

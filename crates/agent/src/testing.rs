@@ -6,7 +6,8 @@ use std::{
 };
 
 use crate::dockerx::{
-    ContainerSample, Engine, EngineError, EngineVersion, HASH_LABEL, Kind, MANAGED_LABEL, NetworkDefinition, Resource, Result, SwarmView,
+    ContainerSample, Engine, EngineError, EngineVersion, HASH_LABEL, JoinTokens, Kind, MANAGED_LABEL, NetworkDefinition, Resource, Result,
+    SwarmNode, SwarmView,
 };
 
 pub fn tempdir() -> PathBuf {
@@ -22,6 +23,11 @@ struct State {
     next_id: u64,
     update_calls: usize,
     conflict_next: bool,
+    init: Option<(String, String)>,
+    join: Option<(Vec<String>, String)>,
+    nodes: Vec<SwarmNode>,
+    labels: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    forgotten: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -32,8 +38,30 @@ pub struct FakeEngine {
 impl FakeEngine {
     pub fn leader() -> Self {
         let engine = Self::default();
-        engine.state.lock().expect("lock").swarm = SwarmView { active: true, node_id: "swarm-node".into(), manager: true, leader: true };
+        engine.state.lock().expect("lock").swarm =
+            SwarmView { active: true, node_id: "swarm-node".into(), manager: true, leader: true, drained: false };
         engine
+    }
+
+    /// Sets the Swarm nodes this engine reports, for drain-progress and removal tests.
+    pub fn set_swarm_nodes(&self, nodes: Vec<SwarmNode>) {
+        self.state.lock().expect("lock").nodes = nodes;
+    }
+
+    pub fn init_args(&self) -> Option<(String, String)> {
+        self.state.lock().expect("lock").init.clone()
+    }
+
+    pub fn join_args(&self) -> Option<(Vec<String>, String)> {
+        self.state.lock().expect("lock").join.clone()
+    }
+
+    pub fn forgotten(&self) -> Vec<String> {
+        self.state.lock().expect("lock").forgotten.clone()
+    }
+
+    pub fn labels(&self, node_id: &str) -> std::collections::HashMap<String, String> {
+        self.state.lock().expect("lock").labels.get(node_id).cloned().unwrap_or_default()
     }
 
     fn insert(&self, kind: Kind, name: &str, labels: &std::collections::HashMap<String, String>, spec: serde_json::Value) {
@@ -129,6 +157,59 @@ impl Engine for FakeEngine {
     }
     async fn sample_containers(&self) -> Result<ContainerSample> {
         Ok(ContainerSample { running: 2, cpu_percent: 1.5, memory_bytes: 1024 })
+    }
+
+    // --- Swarm membership -----------------------------------------------------------------
+
+    async fn init_swarm(&self, listen: &str, address: &str, _overlay_mtu: Option<u32>) -> Result<()> {
+        let mut state = self.state.lock().expect("lock");
+        state.init = Some((listen.into(), address.into()));
+        state.swarm = SwarmView { active: true, node_id: "fake-swarm-node".into(), manager: true, leader: true, drained: false };
+        Ok(())
+    }
+
+    async fn join_swarm(&self, _listen: &str, _address: &str, managers: &[String], token: &str) -> Result<()> {
+        let mut state = self.state.lock().expect("lock");
+        state.join = Some((managers.to_vec(), token.into()));
+        state.swarm = SwarmView { active: true, node_id: "fake-swarm-node".into(), manager: false, leader: false, drained: false };
+        Ok(())
+    }
+
+    async fn leave_swarm(&self) -> Result<()> {
+        self.state.lock().expect("lock").swarm = SwarmView::default();
+        Ok(())
+    }
+
+    async fn set_node_role(&self, _node_id: &str, role: &str) -> Result<()> {
+        self.state.lock().expect("lock").swarm.manager = role == "manager";
+        Ok(())
+    }
+
+    async fn set_node_availability(&self, _node_id: &str, availability: &str) -> Result<()> {
+        self.state.lock().expect("lock").swarm.drained = availability == "drain";
+        Ok(())
+    }
+
+    async fn set_node_labels(&self, node_id: &str, labels: std::collections::HashMap<String, String>) -> Result<()> {
+        self.state.lock().expect("lock").labels.insert(node_id.into(), labels);
+        Ok(())
+    }
+
+    async fn swarm_nodes(&self) -> Result<Vec<SwarmNode>> {
+        Ok(self.state.lock().expect("lock").nodes.clone())
+    }
+
+    async fn join_tokens(&self) -> Result<JoinTokens> {
+        Ok(JoinTokens { swarm_id: "fake-swarm".into(), worker: "SWMTKN-worker".into(), manager: "SWMTKN-manager".into() })
+    }
+
+    async fn forget_swarm_node(&self, node_id: &str) -> Result<()> {
+        self.state.lock().expect("lock").forgotten.push(node_id.into());
+        Ok(())
+    }
+
+    async fn firewall_backend(&self) -> Result<Option<String>> {
+        Ok(Some("iptables".into()))
     }
 }
 

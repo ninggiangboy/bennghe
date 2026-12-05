@@ -9,14 +9,18 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bollard::{
     Docker,
-    models::{ConfigSpec, LocalNodeState, NetworkCreateRequest, SecretSpec, ServiceSpec},
-    query_parameters::{StatsOptions, UpdateServiceOptions},
+    models::{
+        ConfigSpec, LocalNodeState, NetworkCreateRequest, NodeSpecAvailabilityEnum, NodeSpecRoleEnum, NodeState, SecretSpec, ServiceSpec,
+        SwarmInitRequest, SwarmJoinRequest, TaskState,
+    },
+    query_parameters::{DeleteNodeOptionsBuilder, LeaveSwarmOptionsBuilder, StatsOptions, UpdateNodeOptionsBuilder, UpdateServiceOptions},
 };
 use futures_util::StreamExt;
 use tokio::sync::OnceCell;
 
 use super::{
-    ContainerSample, Engine, EngineError, EngineVersion, HASH_LABEL, Kind, MANAGED_LABEL, NetworkDefinition, Resource, Result, SwarmView,
+    ContainerSample, Engine, EngineError, EngineVersion, HASH_LABEL, JoinTokens, Kind, MANAGED_LABEL, NetworkDefinition, Resource, Result,
+    SwarmNode, SwarmView,
 };
 
 /// Containers sampled per round; beyond this the CPU and memory totals are a lower bound.
@@ -82,9 +86,15 @@ impl Engine for DockerEngine {
         let active = swarm.local_node_state == Some(LocalNodeState::ACTIVE);
         let manager = active && swarm.control_available.unwrap_or(false);
         let node_id = swarm.node_id.unwrap_or_default();
-        let leader =
-            if manager { call(docker.inspect_node(&node_id)).await?.manager_status.and_then(|m| m.leader).unwrap_or(false) } else { false };
-        Ok(SwarmView { active, node_id, manager, leader })
+        let (leader, drained) = if manager && !node_id.is_empty() {
+            let node = call(docker.inspect_node(&node_id)).await?;
+            let leader = node.manager_status.and_then(|m| m.leader).unwrap_or(false);
+            let drained = node.spec.and_then(|s| s.availability) == Some(NodeSpecAvailabilityEnum::DRAIN);
+            (leader, drained)
+        } else {
+            (false, false)
+        };
+        Ok(SwarmView { active, node_id, manager, leader, drained })
     }
 
     async fn list(&self, kind: Kind) -> Result<Vec<Resource>> {
@@ -201,5 +211,122 @@ impl Engine for DockerEngine {
         }
         *self.cpu.lock().expect("cpu counters lock") = seen;
         Ok(sample)
+    }
+
+    // --- Swarm membership -----------------------------------------------------------------
+
+    async fn init_swarm(&self, listen: &str, address: &str, _overlay_mtu: Option<u32>) -> Result<()> {
+        let request = SwarmInitRequest {
+            listen_addr: Some(listen.into()),
+            advertise_addr: Some(address.into()),
+            data_path_addr: Some(address.into()),
+            ..Default::default()
+        };
+        call(self.docker().await?.init_swarm(request)).await.map(|_| ())
+    }
+
+    async fn join_swarm(&self, listen: &str, address: &str, managers: &[String], token: &str) -> Result<()> {
+        let request = SwarmJoinRequest {
+            listen_addr: Some(listen.into()),
+            advertise_addr: Some(address.into()),
+            data_path_addr: Some(address.into()),
+            remote_addrs: Some(managers.to_vec()),
+            join_token: Some(token.into()),
+        };
+        call(self.docker().await?.join_swarm(request)).await
+    }
+
+    async fn leave_swarm(&self) -> Result<()> {
+        // Forcing a leave drops the node's tasks; the control plane has already accepted that.
+        let options = LeaveSwarmOptionsBuilder::default().force(true).build();
+        call(self.docker().await?.leave_swarm(Some(options))).await
+    }
+
+    async fn set_node_role(&self, node_id: &str, role: &str) -> Result<()> {
+        let docker = self.docker().await?;
+        let node = call(docker.inspect_node(node_id)).await?;
+        let version = node.version.as_ref().and_then(|v| v.index).unwrap_or(0);
+        let mut spec = node.spec.unwrap_or_default();
+        spec.role = Some(if role == "manager" { NodeSpecRoleEnum::MANAGER } else { NodeSpecRoleEnum::WORKER });
+        let options = UpdateNodeOptionsBuilder::default().version(i64::try_from(version).unwrap_or(0)).build();
+        call(docker.update_node(node_id, spec, options)).await
+    }
+
+    async fn set_node_availability(&self, node_id: &str, availability: &str) -> Result<()> {
+        let docker = self.docker().await?;
+        let node = call(docker.inspect_node(node_id)).await?;
+        let version = node.version.as_ref().and_then(|v| v.index).unwrap_or(0);
+        let mut spec = node.spec.unwrap_or_default();
+        spec.availability = Some(if availability == "drain" { NodeSpecAvailabilityEnum::DRAIN } else { NodeSpecAvailabilityEnum::ACTIVE });
+        let options = UpdateNodeOptionsBuilder::default().version(i64::try_from(version).unwrap_or(0)).build();
+        call(docker.update_node(node_id, spec, options)).await
+    }
+
+    async fn set_node_labels(&self, node_id: &str, labels: HashMap<String, String>) -> Result<()> {
+        let docker = self.docker().await?;
+        let node = call(docker.inspect_node(node_id)).await?;
+        let version = node.version.as_ref().and_then(|v| v.index).unwrap_or(0);
+        let mut spec = node.spec.unwrap_or_default();
+        let current = spec.labels.take().unwrap_or_default();
+        // Only `bn.*` keys are the platform's; anything else stays exactly as it was.
+        let mut merged: HashMap<String, String> = current.into_iter().filter(|(k, _)| !k.starts_with("bn.")).collect();
+        merged.extend(labels);
+        spec.labels = Some(merged);
+        let options = UpdateNodeOptionsBuilder::default().version(i64::try_from(version).unwrap_or(0)).build();
+        call(docker.update_node(node_id, spec, options)).await
+    }
+
+    async fn swarm_nodes(&self) -> Result<Vec<SwarmNode>> {
+        let docker = self.docker().await?;
+        let nodes = call(docker.list_nodes(None)).await?;
+        let tasks = call(docker.list_tasks(None)).await?;
+        let mut running: HashMap<String, u32> = HashMap::new();
+        for task in tasks {
+            let state = task.status.as_ref().and_then(|s| s.state);
+            if state == Some(TaskState::RUNNING)
+                && let Some(node) = task.node_id
+            {
+                *running.entry(node).or_default() += 1;
+            }
+        }
+        Ok(nodes
+            .into_iter()
+            .map(|n| {
+                let spec = n.spec.unwrap_or_default();
+                let description = n.description.unwrap_or_default();
+                let status = n.status.unwrap_or_default();
+                let id = n.id.unwrap_or_default();
+                SwarmNode {
+                    tasks_running: running.get(&id).copied().unwrap_or(0),
+                    address: status.addr.unwrap_or_default(),
+                    hostname: description.hostname.unwrap_or_default(),
+                    manager: spec.role == Some(NodeSpecRoleEnum::MANAGER),
+                    drained: spec.availability == Some(NodeSpecAvailabilityEnum::DRAIN),
+                    ready: status.state == Some(NodeState::READY),
+                    leader: n.manager_status.and_then(|m| m.leader).unwrap_or(false),
+                    id,
+                }
+            })
+            .collect())
+    }
+
+    async fn join_tokens(&self) -> Result<JoinTokens> {
+        let swarm = call(self.docker().await?.inspect_swarm()).await?;
+        let tokens = swarm.join_tokens.unwrap_or_default();
+        Ok(JoinTokens {
+            swarm_id: swarm.id.unwrap_or_default(),
+            worker: tokens.worker.unwrap_or_default(),
+            manager: tokens.manager.unwrap_or_default(),
+        })
+    }
+
+    async fn forget_swarm_node(&self, node_id: &str) -> Result<()> {
+        let options = DeleteNodeOptionsBuilder::default().force(true).build();
+        call(self.docker().await?.delete_node(node_id, Some(options))).await
+    }
+
+    async fn firewall_backend(&self) -> Result<Option<String>> {
+        let info = call(self.docker().await?.info()).await?;
+        Ok(info.firewall_backend.and_then(|f| f.driver))
     }
 }

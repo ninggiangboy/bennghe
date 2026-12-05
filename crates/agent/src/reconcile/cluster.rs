@@ -171,6 +171,7 @@ mod tests {
                 name: "web".into(),
                 spec_json: json!({ "TaskTemplate": { "ContainerSpec": { "Image": image } } }).to_string().into_bytes(),
             }],
+            ..Default::default()
         }
     }
 
