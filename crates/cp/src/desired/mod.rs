@@ -7,9 +7,12 @@
 //!
 //! Everything the node needs to reach the mesh and the Swarm is assembled here, from one read of
 //! the cluster, so a peer list and the join token can never describe different nodes.
+use std::collections::HashMap;
+
 use bn_proto::{
     agent::{
-        ClusterSpec, DesiredState, FirewallSpec, NodeSpec, SignedDesiredState, SwarmNodeLabels, SwarmSpec, WireguardPeer, WireguardSpec,
+        ClusterSpec, DesiredState, FirewallSpec, NetworkSpec, NodeSpec, SignedDesiredState, SwarmNodeLabels, SwarmSpec, WireguardPeer,
+        WireguardSpec,
     },
     auth::desired_state_message,
 };
@@ -245,7 +248,7 @@ fn swarm(inputs: &ClusterInputs, me: &NodeState, cluster: &ClusterState, manager
 /// phases; the node labels are what makes the readiness gate useful now.
 fn cluster_spec(inputs: &ClusterInputs) -> ClusterSpec {
     ClusterSpec {
-        networks: Vec::new(),
+        networks: platform_networks(inputs.mtu),
         secrets: Vec::new(),
         configs: Vec::new(),
         services: Vec::new(),
@@ -253,6 +256,18 @@ fn cluster_spec(inputs: &ClusterInputs) -> ClusterSpec {
         forget_node_ids: Vec::new(),
         overlay_mtu: i32::try_from(inputs.mtu).unwrap_or(DEFAULT_MTU as i32),
     }
+}
+
+/// Networks the platform owns in every cluster: `bn-system` carries the ingress and the
+/// control-plane-facing helpers. The MTU is explicit here as well as in `daemon.json`, so a
+/// network created before that setting was in place is still rebuilt correctly.
+pub fn platform_networks(mtu: u32) -> Vec<NetworkSpec> {
+    vec![NetworkSpec {
+        name: "bn-system".into(),
+        labels: HashMap::new(),
+        options: HashMap::from([("com.docker.network.driver.mtu".to_owned(), mtu.to_string())]),
+        internal: false,
+    }]
 }
 
 /// Labels the leader puts on Swarm nodes: readiness, role and what the node is for.
@@ -381,6 +396,15 @@ mod tests {
         inputs.tokens = Some(("W".into(), "M".into()));
         let spec = swarm(&inputs, &a, inputs.cluster.as_ref().unwrap(), false);
         assert_eq!(spec.join_token, "M", "a manager uses the manager token");
+    }
+
+    #[test]
+    fn every_manager_network_list_has_bn_system_with_the_cluster_mtu() {
+        let networks = platform_networks(1380);
+        assert_eq!(networks.len(), 1);
+        assert_eq!(networks[0].name, "bn-system");
+        assert_eq!(networks[0].options["com.docker.network.driver.mtu"], "1380");
+        assert!(!networks[0].internal);
     }
 
     #[test]
