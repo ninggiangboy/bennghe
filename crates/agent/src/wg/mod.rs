@@ -232,7 +232,7 @@ pub fn public_key(paths: &Paths) -> anyhow::Result<String> {
 /// changes nothing.
 #[cfg(target_os = "linux")]
 pub fn apply(private_key: &str, config: &Config) -> anyhow::Result<()> {
-    use wireguard_control::{AllowedIp, Backend, DeviceUpdate, InterfaceName, Key, KeyPair, PeerConfigBuilder};
+    use wireguard_control::{Backend, DeviceUpdate, InterfaceName, Key, KeyPair, PeerConfigBuilder};
 
     let key = Key::from_base64(private_key).map_err(|e| anyhow::anyhow!("the private key is not valid: {e}"))?;
     let keypair = KeyPair::from_private(key);
@@ -272,7 +272,7 @@ fn set_mtu_and_address(config: &Config) -> anyhow::Result<()> {
 
     let rt = tokio::runtime::Handle::try_current().map_err(|_| anyhow::anyhow!("no runtime for netlink"))?;
     let net: ipnet::Ipv4Net = config.address.parse().context("the interface address")?;
-    let mtu = u32::try_from(config.mtu).context("the interface MTU")?;
+    let mtu = config.mtu;
     rt.block_on(async move {
         let (connection, handle, _) = rtnetlink::new_connection().context("opening netlink")?;
         tokio::spawn(connection);
@@ -340,7 +340,7 @@ pub fn status(config: Option<&Config>) -> anyhow::Result<Status> {
 /// lets the kernel report the discovered MTU (`IP_MTU`), which needs no privileges.
 #[cfg(target_os = "linux")]
 pub async fn measure_path_mtu(peers: &[Peer]) -> Vec<(String, Option<u32>)> {
-    use rustix::net::{AddressFamily, Protocol, SocketType, connect, send, socket, sockopt};
+    use rustix::net::{AddressFamily, SocketType, connect, send, socket, sockopt};
 
     let mut out = Vec::with_capacity(peers.len());
     for peer in peers {
@@ -349,7 +349,8 @@ pub async fn measure_path_mtu(peers: &[Peer]) -> Vec<(String, Option<u32>)> {
         let label = address.ip().to_string();
         let mtu = tokio::task::spawn_blocking(move || {
             // Kernel backend only; a userspace interface cannot report a path MTU.
-            let fd = socket(AddressFamily::INET, SocketType::DGRAM, Some(Protocol::UDP)).ok()?;
+            // A DGRAM socket with no explicit protocol is UDP, which is all this needs.
+            let fd = socket(AddressFamily::INET, SocketType::DGRAM, None).ok()?;
             connect(&fd, &address).ok()?;
             // A datagram near the cluster MTU makes the kernel learn the path MTU.
             let _ = send(&fd, &[0u8; 1200], rustix::net::SendFlags::empty());

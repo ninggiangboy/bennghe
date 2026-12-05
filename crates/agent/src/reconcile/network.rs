@@ -23,7 +23,7 @@ pub struct Outcome {
 /// Whether this pass is about to initialise or join a Swarm.
 fn joining(spec: &NodeSpec) -> bool {
     let Some(swarm) = &spec.swarm else { return false };
-    matches!(Action::try_from(swarm.action).unwrap_or(Action::None), Action::Init | Action::Join)
+    matches!(Action::try_from(swarm.action).unwrap_or(Action::Unspecified), Action::Init | Action::Join)
 }
 
 /// Applies the node's networking. Every error is collected rather than returned, because one

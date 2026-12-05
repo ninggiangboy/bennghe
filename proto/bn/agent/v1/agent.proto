@@ -236,7 +236,7 @@ message SwarmSpec {
     ROLE_MANAGER = 2;
   }
   enum Action {
-    ACTION_NONE = 0;
+    ACTION_UNSPECIFIED = 0;
     // The first node of the cluster initialises the Swarm.
     ACTION_INIT = 1;
     ACTION_JOIN = 2;

@@ -238,7 +238,7 @@ pub fn audit_action(membership: &Membership) -> Option<&'static str> {
 
 pub fn membership_action(membership: &Membership) -> swarm_spec::Action {
     match membership {
-        Membership::None | Membership::Unassigned => swarm_spec::Action::None,
+        Membership::None | Membership::Unassigned => swarm_spec::Action::Unspecified,
         Membership::Init => swarm_spec::Action::Init,
         Membership::Join { .. } => swarm_spec::Action::Join,
         Membership::Promote => swarm_spec::Action::Promote,

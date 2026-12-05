@@ -24,13 +24,13 @@ pub struct Report {
 pub async fn apply<E: Engine>(engine: &E, spec: &SwarmSpec) -> Report {
     use bn_proto::agent::swarm_spec::Action;
 
-    let action = Action::try_from(spec.action).unwrap_or(Action::None);
+    let action = Action::try_from(spec.action).unwrap_or(Action::Unspecified);
     let current = match engine.swarm().await {
         Ok(view) => view,
         Err(e) => return Report { changed: 0, error: Some(e.to_string()) },
     };
     let result = match action {
-        Action::None => Ok(0),
+        Action::Unspecified => Ok(0),
         Action::Init => init(engine, spec, &current).await,
         Action::Join => join(engine, spec, &current).await,
         Action::Promote => role(engine, &current, "manager").await,
