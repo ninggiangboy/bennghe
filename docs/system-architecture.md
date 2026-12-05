@@ -12,7 +12,8 @@
 |---|---|---|
 | Control plane (HTTP API, auth, access control, audit, events, TLS, embedded UI) | `crates/cp` (`bn-cp`) | built |
 | Agent protocol and the byte strings both sides sign | `crates/proto` (`bn-proto`), sources in `proto/bn/agent/v1/` | built |
-| Agent (connection, reconciler, outbox, metrics, self-update) | `crates/agent` (`bn-agent`, binary `bennghe-agent`) | built; WireGuard and Swarm set-up are phase 3 |
+| Agent (connection, reconciler, outbox, metrics, self-update) | `crates/agent` (`bn-agent`, binary `bennghe-agent`) | built |
+| WireGuard mesh, firewall and Swarm membership | `crates/agent/src/{wg,firewall,swarm,nodeprep}`, decided by `crates/cp/src/{netalloc,swarmctl}` | built; the path-MTU probe and a real multi-provider cluster are phase 3 lab work |
 | Static helpers bind-mounted into user containers | `crates/healthcheck`, `crates/envexec` | stubs; phase 5 |
 | Web UI | `web/` (React, Vite), embedded into the control plane binary | built |
 | Database schema | `migrations/` (forward-only, named by timestamp) | built |
@@ -25,7 +26,17 @@ Inside the control plane: `rbac` (permission matrix and decision), `httpserver`
 `jobs`, `certs`, `netpolicy`, `webui`. For nodes: `agentgw` (the WebSocket
 gateway and per-message authorisation), `desired` (builds and signs desired
 state), `cluster` (restore confirmation, agent rollouts), `node`, `enroll`,
-`metrics`.
+`metrics`. Networking has its own two halves: `netalloc` hands out a `/24` per
+cluster and an address per node, and `swarmctl` decides membership — who
+initialises the Swarm, which roles nodes hold, drain and the removal state
+machine.
+
+On the agent, `wg` owns `bn-wg0` and the cached configuration that
+`bennghe-agent wg-up` rebuilds at boot; `firewall` writes the fail-closed
+`DOCKER-USER` rules; `nodeprep` places the boot unit, the Docker drop-in, the
+overlay MTU in `daemon.json` and the registry files; `swarm` carries out the
+membership decision; and `reconcile/network.rs` orders all of it so the overlay
+exists before the firewall names it and before Swarm advertises its address.
 
 ## Boundaries
 
@@ -39,8 +50,12 @@ state), `cluster` (restore confirmation, agent rollouts), `node`, `enroll`,
   applied by each node's own agent. Cluster-level state (Swarm services,
   networks, secrets) is applied only by the agent on the current Swarm leader.
 - **Cluster** is a Docker Swarm whose nodes talk to each other only over a
-  WireGuard mesh. Each project gets its own overlay network; each database gets a
-  private network shared only with the apps linked to it.
+  WireGuard mesh. Each node is enrolled with a one-time token and receives a
+  `/24`-scoped address from the control plane; peers are learned from desired
+  state, never from a broadcast protocol. A node only receives workloads once
+  `bn.ready` is set, which needs the interface up, the firewall applied and an
+  iptables backend. Each project gets its own overlay network; each database gets
+  a private network shared only with the apps linked to it.
 - **Ingress** is Traefik on nodes labelled for ingress. It reads only
   configuration files the agent writes, never the Docker API.
 - **Per-cluster registry and builder** live on the build node and are reachable
@@ -104,6 +119,13 @@ when the new one does not connect and reconcile in time.
 
 ## Known limits by design
 
+- Two nodes behind NAT on both sides cannot reach each other directly; a relay is out of scope
+  for v1, and the UI says so instead of retrying forever.
+- The overlay MTU is fixed per cluster (1420 by default) and changing it recreates every overlay
+  network, so a change briefly interrupts them. The agent measures the path MTU before a join and
+  refuses one whose path is smaller.
+- A node that never reports its WireGuard public key cannot be given an address, so it cannot join
+  the Swarm. This only happens before the first successful connection.
 - The control plane's own certificate and key are stored as files (mode 0600) in the data
   directory, next to `master.key`; certificates for apps (phase 4) are stored encrypted in the
   database.
