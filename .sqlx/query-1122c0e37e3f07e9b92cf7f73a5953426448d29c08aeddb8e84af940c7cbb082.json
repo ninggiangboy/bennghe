@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select n.id, n.name, n.status, n.swarm_role,\n                  (c.leader_node_id is not distinct from n.id) as \"is_leader!\",\n                  n.agent_version,\n                  (n.protocol_major > 0 and n.protocol_major < $3 - 1) as \"outdated!\",\n                  n.os, n.arch, n.kernel, n.docker_version, n.cpus, n.memory_bytes, n.public_ip, n.pending_public_ip,\n                  n.holding, n.ahead, n.disk_high, n.last_seen_at, n.enrolled_at,\n                  m.cpu_percent as \"cpu_percent?\", m.memory_used_bytes as \"memory_used_bytes?\",\n                  m.disk_used_bytes as \"disk_used_bytes?\", m.disk_total_bytes as \"disk_total_bytes?\",\n                  m.agent_rss_bytes as \"agent_rss_bytes?\"\n             from nodes n\n             join clusters c on c.id = n.cluster_id\n             left join lateral (\n                 select cpu_percent, memory_used_bytes, disk_used_bytes, disk_total_bytes, agent_rss_bytes\n                   from node_metrics where node_id = n.id and at > now() - interval '5 minutes'\n                  order by at desc limit 1) m on true\n            where n.cluster_id = $1 and ($2::uuid is null or n.id = $2)\n            order by n.name, n.enrolled_at",
+  "query": "select n.id, n.name, n.status, n.swarm_role,\n                  (c.leader_node_id is not distinct from n.id) as \"is_leader!\",\n                  n.wg_address, n.ready, n.not_ready, n.availability, n.ingress, n.build,\n                  n.agent_version,\n                  (n.protocol_major > 0 and n.protocol_major < $3 - 1) as \"outdated!\",\n                  n.os, n.arch, n.kernel, n.docker_version, n.cpus, n.memory_bytes, n.public_ip, n.pending_public_ip,\n                  n.holding, n.ahead, n.disk_high, n.last_seen_at, n.enrolled_at,\n                  m.cpu_percent as \"cpu_percent?\", m.memory_used_bytes as \"memory_used_bytes?\",\n                  m.disk_used_bytes as \"disk_used_bytes?\", m.disk_total_bytes as \"disk_total_bytes?\",\n                  m.agent_rss_bytes as \"agent_rss_bytes?\"\n             from nodes n\n             join clusters c on c.id = n.cluster_id\n             left join lateral (\n                 select cpu_percent, memory_used_bytes, disk_used_bytes, disk_total_bytes, agent_rss_bytes\n                   from node_metrics where node_id = n.id and at > now() - interval '5 minutes'\n                  order by at desc limit 1) m on true\n            where n.cluster_id = $1 and ($2::uuid is null or n.id = $2)\n            order by n.name, n.enrolled_at",
   "describe": {
     "columns": [
       {
@@ -55,6 +55,72 @@
       },
       {
         "ordinal": 5,
+        "name": "wg_address",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "wg_address"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ready",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "ready"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "not_ready",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "not_ready"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "availability",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "availability"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "ingress",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "ingress"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "build",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "build"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "agent_version",
         "type_info": "Text",
         "origin": {
@@ -65,13 +131,13 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 12,
         "name": "outdated!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 13,
         "name": "os",
         "type_info": "Text",
         "origin": {
@@ -82,7 +148,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 14,
         "name": "arch",
         "type_info": "Text",
         "origin": {
@@ -93,7 +159,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 15,
         "name": "kernel",
         "type_info": "Text",
         "origin": {
@@ -104,7 +170,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 16,
         "name": "docker_version",
         "type_info": "Text",
         "origin": {
@@ -115,7 +181,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 17,
         "name": "cpus",
         "type_info": "Int4",
         "origin": {
@@ -126,7 +192,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 18,
         "name": "memory_bytes",
         "type_info": "Int8",
         "origin": {
@@ -137,7 +203,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 19,
         "name": "public_ip",
         "type_info": "Text",
         "origin": {
@@ -148,7 +214,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 20,
         "name": "pending_public_ip",
         "type_info": "Text",
         "origin": {
@@ -159,7 +225,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 21,
         "name": "holding",
         "type_info": "Bool",
         "origin": {
@@ -170,7 +236,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 22,
         "name": "ahead",
         "type_info": "Bool",
         "origin": {
@@ -181,7 +247,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 23,
         "name": "disk_high",
         "type_info": "Bool",
         "origin": {
@@ -192,7 +258,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 24,
         "name": "last_seen_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -203,7 +269,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 25,
         "name": "enrolled_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -214,7 +280,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 26,
         "name": "cpu_percent?",
         "type_info": "Float8",
         "origin": {
@@ -225,7 +291,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 27,
         "name": "memory_used_bytes?",
         "type_info": "Int8",
         "origin": {
@@ -236,7 +302,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 28,
         "name": "disk_used_bytes?",
         "type_info": "Int8",
         "origin": {
@@ -247,7 +313,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 29,
         "name": "disk_total_bytes?",
         "type_info": "Int8",
         "origin": {
@@ -258,7 +324,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 30,
         "name": "agent_rss_bytes?",
         "type_info": "Int8",
         "origin": {
@@ -282,6 +348,12 @@
       false,
       false,
       null,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
       false,
       null,
       false,
@@ -304,5 +376,5 @@
       false
     ]
   },
-  "hash": "663e8e6f9b8419bf97988a40451b984d91317f879df1da6864b46c16f5e1a1bb"
+  "hash": "1122c0e37e3f07e9b92cf7f73a5953426448d29c08aeddb8e84af940c7cbb082"
 }

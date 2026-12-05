@@ -1681,6 +1681,11 @@ components:
       - status
       - swarm_role
       - is_leader
+      - ready
+      - not_ready
+      - availability
+      - ingress
+      - build
       - agent_version
       - outdated
       - os
@@ -1706,6 +1711,11 @@ components:
           description: The node has applied a newer state than the database knows.
         arch:
           type: string
+        availability:
+          type: string
+          description: '`active` or `drain`.'
+        build:
+          type: boolean
         cpu_percent:
           type:
           - number
@@ -1737,6 +1747,8 @@ components:
         id:
           type: string
           format: uuid
+        ingress:
+          type: boolean
         is_leader:
           type: boolean
         kernel:
@@ -1756,6 +1768,11 @@ components:
           format: int64
         name:
           type: string
+        not_ready:
+          type: array
+          items:
+            type: string
+          description: Why the node is not ready, one line per unmet condition.
         os:
           type: string
         outdated:
@@ -1770,12 +1787,20 @@ components:
           type:
           - string
           - 'null'
+        ready:
+          type: boolean
+          description: Set by the agent once WireGuard, the firewall and the registry files are in place.
         status:
           type: string
-          description: '`online`, `offline` or `revoked`.'
+          description: '`online`, `offline`, `removing` or `revoked`.'
         swarm_role:
           type: string
           description: '`manager` or `worker`.'
+        wg_address:
+          type:
+          - string
+          - 'null'
+          description: This node's address in the WireGuard overlay, such as `10.77.0.2/24`.
     Project:
       type: object
       required:

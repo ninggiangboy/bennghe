@@ -84,11 +84,21 @@ pub async fn join_token_create(
 pub struct Node {
     pub id: Uuid,
     pub name: String,
-    /// `online`, `offline` or `revoked`.
+    /// `online`, `offline`, `removing` or `revoked`.
     pub status: String,
     /// `manager` or `worker`.
     pub swarm_role: String,
     pub is_leader: bool,
+    /// This node's address in the WireGuard overlay, such as `10.77.0.2/24`.
+    pub wg_address: Option<String>,
+    /// Set by the agent once WireGuard, the firewall and the registry files are in place.
+    pub ready: bool,
+    /// Why the node is not ready, one line per unmet condition.
+    pub not_ready: Vec<String>,
+    /// `active` or `drain`.
+    pub availability: String,
+    pub ingress: bool,
+    pub build: bool,
     pub agent_version: String,
     /// The agent is too old to be managed and can only be updated.
     pub outdated: bool,
@@ -121,6 +131,7 @@ async fn load(app: &AppState, cluster_id: Uuid, node_id: Option<Uuid>) -> Result
         Node,
         r#"select n.id, n.name, n.status, n.swarm_role,
                   (c.leader_node_id is not distinct from n.id) as "is_leader!",
+                  n.wg_address, n.ready, n.not_ready, n.availability, n.ingress, n.build,
                   n.agent_version,
                   (n.protocol_major > 0 and n.protocol_major < $3 - 1) as "outdated!",
                   n.os, n.arch, n.kernel, n.docker_version, n.cpus, n.memory_bytes, n.public_ip, n.pending_public_ip,
