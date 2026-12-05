@@ -110,11 +110,34 @@ async fn leave<E: Engine>(engine: &E, current: &SwarmView) -> Result<usize, Stri
 
 #[cfg(test)]
 mod tests {
+    use bn_proto::agent::swarm_spec::{Action, Role};
+
     use super::*;
+    use crate::testing::FakeEngine;
 
     #[test]
     fn addresses_use_the_wireguard_ip_with_the_swarm_port() {
         assert_eq!(listen_address("10.77.0.2/24").as_deref(), Some("10.77.0.2:2377"));
         assert_eq!(listen_address("nonsense"), None);
+    }
+
+    fn join_spec() -> SwarmSpec {
+        SwarmSpec {
+            action: Action::Join as i32,
+            role: Role::Worker as i32,
+            advertise_address: "10.77.0.2/24".into(),
+            manager_addresses: vec!["10.77.0.1:2377".into()],
+            ..Default::default()
+        }
+    }
+
+    /// A node whose token has not arrived yet reports it instead of calling the engine with an
+    /// empty token, which Docker would reject with a much less useful message.
+    #[tokio::test]
+    async fn a_join_without_a_token_is_reported_instead_of_attempted() {
+        let engine = FakeEngine::default();
+        let report = apply(&engine, &join_spec()).await;
+        assert!(report.error.as_deref().is_some_and(|e| e.contains("no join token")), "{report:?}");
+        assert!(engine.join_args().is_none());
     }
 }
