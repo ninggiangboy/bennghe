@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Handling of messages from an authenticated agent.
-use bn_proto::agent::{AgentEvent, Heartbeat, JobLog, JobResult, ObservedState, SwarmJoinTokens, envelope::Payload};
+use bn_proto::agent::{AgentEvent, Heartbeat, JobLog, JobResult, ObservedState, envelope::Payload};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -87,47 +87,12 @@ pub async fn handle(app: &AppState, peer: &mut Peer, payload: Payload) -> Result
             observed_state(app, peer, observed).await?;
             Ok(Vec::new())
         }
-        // Authorised for the leader only; the tokens are sealed and kept for the next node that joins.
-        Payload::SwarmJoinTokens(tokens) => {
-            swarm_tokens(app, peer, tokens).await?;
-            Ok(Vec::new())
-        }
+        // The leader reports the tokens as a `swarm.join_tokens` event, which has an id and is
+        // therefore acknowledged. This message is still accepted from a leader for compatibility
+        // and ignored, so two storage paths can never disagree.
+        Payload::SwarmJoinTokens(_) => Ok(Vec::new()),
         _ => Ok(Vec::new()),
     }
-}
-
-/// Stores tokens read from the Swarm, encrypted with the master key and bound to the cluster row.
-async fn swarm_tokens(app: &AppState, peer: &Peer, tokens: SwarmJoinTokens) -> Result<(), sqlx::Error> {
-    if tokens.worker.is_empty() || tokens.manager.is_empty() {
-        return Ok(());
-    }
-    let aad = format!("clusters:swarm_tokens:{}", peer.cluster_id);
-    let seal = |value: &str| {
-        app.secrets.seal(&aad, value.as_bytes()).map_err(|e| {
-            tracing::error!(error = %e, "sealing the Swarm join tokens failed");
-            sqlx::Error::Protocol("sealing the Swarm join tokens failed".into())
-        })
-    };
-    let worker = seal(&tokens.worker)?;
-    let manager = seal(&tokens.manager)?;
-    let changed = sqlx::query!(
-        "update clusters set swarm_id = coalesce(nullif($2::text, ''), swarm_id), swarm_manager_addr = nullif($3::text, ''),
-                          swarm_token_key_id = $4, swarm_worker_token = $5, swarm_manager_token = $6
-          where id = $1 and (swarm_worker_token is distinct from $5 or swarm_manager_token is distinct from $6)
-        returning id",
-        peer.cluster_id,
-        tokens.swarm_id,
-        tokens.manager_addr,
-        worker.key_id,
-        worker.data,
-        manager.data
-    )
-    .fetch_optional(&app.pool)
-    .await?;
-    if changed.is_some() {
-        tracing::info!(cluster_id = %peer.cluster_id, swarm_id = %tokens.swarm_id, "stored new Swarm join tokens");
-    }
-    Ok(())
 }
 
 async fn heartbeat(app: &AppState, peer: &Peer, beat: Heartbeat) -> Result<(), sqlx::Error> {
@@ -212,7 +177,7 @@ async fn store_swarm_tokens(app: &AppState, peer: &Peer, data: &Value) -> Result
     .fetch_one(&app.pool)
     .await?;
     if !leader {
-        deny(app, &mut Peer { denials: 0, ..clone_peer(peer) }, "swarm.join_tokens", "not_the_leader").await;
+        tracing::warn!(node_id = %peer.node_id, "ignoring join tokens from a node that is not the leader");
         return Ok(());
     }
     let aad = format!("clusters:swarm_tokens:{}", peer.cluster_id);
@@ -239,10 +204,6 @@ async fn store_swarm_tokens(app: &AppState, peer: &Peer, data: &Value) -> Result
     .await?;
     tracing::info!(cluster_id = %peer.cluster_id, "stored the Swarm join tokens");
     Ok(())
-}
-
-fn clone_peer(peer: &Peer) -> Peer {
-    Peer { node_id: peer.node_id, cluster_id: peer.cluster_id, level: peer.level, ip: peer.ip.clone(), denials: peer.denials }
 }
 
 struct Job {
