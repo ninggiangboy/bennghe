@@ -28,6 +28,7 @@ struct State {
     nodes: Vec<SwarmNode>,
     labels: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
     forgotten: Vec<String>,
+    ingress_mtu: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -210,6 +211,15 @@ impl Engine for FakeEngine {
 
     async fn firewall_backend(&self) -> Result<Option<String>> {
         Ok(Some("iptables".into()))
+    }
+
+    async fn ingress_mtu(&self) -> Result<Option<String>> {
+        Ok(self.state.lock().expect("lock").ingress_mtu.clone())
+    }
+
+    async fn recreate_ingress(&self, mtu: u32) -> Result<()> {
+        self.state.lock().expect("lock").ingress_mtu = Some(mtu.to_string());
+        Ok(())
     }
 }
 

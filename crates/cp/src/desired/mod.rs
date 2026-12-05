@@ -242,24 +242,22 @@ fn swarm(inputs: &ClusterInputs, me: &NodeState, cluster: &ClusterState, manager
 }
 
 /// Cluster-wide state, applied only by the leader's agent. Networks and services arrive in later
-/// phases; the labels are what makes the readiness gate useful now.
+/// phases; the node labels are what makes the readiness gate useful now.
 fn cluster_spec(inputs: &ClusterInputs) -> ClusterSpec {
-    let _ = inputs;
     ClusterSpec {
         networks: Vec::new(),
         secrets: Vec::new(),
         configs: Vec::new(),
         services: Vec::new(),
-        node_labels: Vec::new(),
+        node_labels: node_label_updates(inputs),
         forget_node_ids: Vec::new(),
         overlay_mtu: i32::try_from(inputs.mtu).unwrap_or(DEFAULT_MTU as i32),
     }
 }
 
-/// Labels the leader puts on Swarm nodes: readiness and role, which services target.
+/// Labels the leader puts on Swarm nodes: readiness, role and what the node is for.
 pub fn node_label_updates(inputs: &ClusterInputs) -> Vec<SwarmNodeLabels> {
-    let _ = inputs;
-    Vec::new()
+    inputs.nodes.iter().map(|n| SwarmNodeLabels { node_id: n.id.to_string(), labels: swarmctl::node_labels(n) }).collect()
 }
 
 /// The subnet of the cluster, for the UI and the peer list.
@@ -306,6 +304,9 @@ mod tests {
             drained: false,
             admin_drain: false,
             leaving: false,
+            ready: true,
+            ingress: false,
+            build: false,
             is_first: false,
         }
     }
@@ -383,9 +384,15 @@ mod tests {
     }
 
     #[test]
-    fn only_managers_receive_a_cluster_section() {
-        assert!(cluster_spec(&inputs(vec![])).node_labels.is_empty());
-        assert_eq!(cluster_spec(&inputs(vec![])).overlay_mtu, 1420);
+    fn only_the_leader_labelling_payload_names_every_node() {
+        let a = node(Uuid::new_v4(), "10.77.0.1/24", Role::Manager);
+        let b = node(Uuid::new_v4(), "10.77.0.2/24", Role::Worker);
+        let inputs = inputs(vec![(a.clone(), "a"), (b.clone(), "b")]);
+        let labels = cluster_spec(&inputs).node_labels;
+        assert_eq!(labels.len(), 2);
+        assert!(labels.iter().any(|l| l.node_id == a.id.to_string() && l.labels["bn.ready"] == "true"));
+        assert!(labels.iter().any(|l| l.node_id == b.id.to_string() && l.labels["bn.manager"] == "false"));
+        assert_eq!(cluster_spec(&inputs).overlay_mtu, 1420);
     }
 
     #[test]

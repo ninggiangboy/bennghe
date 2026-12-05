@@ -172,6 +172,11 @@ async fn store_event(app: &AppState, peer: &Peer, event: AgentEvent) -> Result<V
         serde_json::from_str(&event.data_json).unwrap_or_else(|_| json!({}))
     };
     let kind: String = event.kind.chars().take(100).collect();
+    // The leader reports the Swarm join tokens as an event; they are sealed and kept, never
+    // stored as they arrived.
+    if kind == JOIN_TOKENS_EVENT && peer.level == Level::Full {
+        store_swarm_tokens(app, peer, &data).await?;
+    }
     sqlx::query!(
         "insert into agent_events (item_id, node_id, kind, occurred_at, data) values ($1, $2, $3, $4, $5)
          on conflict (item_id) do nothing",
@@ -184,6 +189,60 @@ async fn store_event(app: &AppState, peer: &Peer, event: AgentEvent) -> Result<V
     .execute(&app.pool)
     .await?;
     Ok(vec![event.item_id])
+}
+
+/// Stored join tokens, encrypted with the master key and bound to the cluster row.
+pub const JOIN_TOKENS_EVENT: &str = "swarm.join_tokens";
+
+/// Stores tokens read from the Swarm. Only the node the control plane made leader may report
+/// them, which the agent's authorisation already enforces for `SwarmJoinTokens`; an event is
+/// the same information, so the same check applies here.
+async fn store_swarm_tokens(app: &AppState, peer: &Peer, data: &Value) -> Result<(), sqlx::Error> {
+    let token = |key: &str| data.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let worker = token("worker");
+    let manager = token("manager");
+    if worker.is_empty() || manager.is_empty() {
+        return Ok(());
+    }
+    let leader = sqlx::query_scalar!(
+        r#"select exists(select 1 from clusters where id = $1 and leader_node_id = $2) as "e!""#,
+        peer.cluster_id,
+        peer.node_id
+    )
+    .fetch_one(&app.pool)
+    .await?;
+    if !leader {
+        deny(app, &mut Peer { denials: 0, ..clone_peer(peer) }, "swarm.join_tokens", "not_the_leader").await;
+        return Ok(());
+    }
+    let aad = format!("clusters:swarm_tokens:{}", peer.cluster_id);
+    let seal = |value: &str| {
+        app.secrets.seal(&aad, value.as_bytes()).map_err(|e| {
+            tracing::error!(error = %e, "sealing the Swarm join tokens failed");
+            sqlx::Error::Protocol("sealing the Swarm join tokens failed".into())
+        })
+    };
+    let worker = seal(&worker)?;
+    let manager = seal(&manager)?;
+    sqlx::query!(
+        "update clusters set swarm_id = coalesce(nullif($2::text, ''), swarm_id), swarm_manager_addr = nullif($3::text, ''),
+                          swarm_token_key_id = $4, swarm_worker_token = $5, swarm_manager_token = $6
+          where id = $1",
+        peer.cluster_id,
+        token("swarm_id"),
+        token("manager_addr"),
+        worker.key_id,
+        worker.data,
+        manager.data
+    )
+    .execute(&app.pool)
+    .await?;
+    tracing::info!(cluster_id = %peer.cluster_id, "stored the Swarm join tokens");
+    Ok(())
+}
+
+fn clone_peer(peer: &Peer) -> Peer {
+    Peer { node_id: peer.node_id, cluster_id: peer.cluster_id, level: peer.level, ip: peer.ip.clone(), denials: peer.denials }
 }
 
 struct Job {

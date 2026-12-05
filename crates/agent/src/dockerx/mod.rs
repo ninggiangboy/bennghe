@@ -103,6 +103,8 @@ pub struct NetworkDefinition {
     pub labels: HashMap<String, String>,
     pub options: HashMap<String, String>,
     pub internal: bool,
+    /// The Swarm routing mesh network; only Docker creates it, but the MTU may force a rebuild.
+    pub ingress: bool,
 }
 
 pub trait Engine: Send + Sync + 'static {
@@ -136,6 +138,10 @@ pub trait Engine: Send + Sync + 'static {
     fn set_node_labels(&self, node_id: &str, labels: HashMap<String, String>) -> impl Future<Output = Result<()>> + Send;
     /// Docker's firewall backend, such as `iptables` or `nftables`.
     fn firewall_backend(&self) -> impl Future<Output = Result<Option<String>>> + Send;
+    /// The MTU the `ingress` routing-mesh network currently carries, if any.
+    fn ingress_mtu(&self) -> impl Future<Output = Result<Option<String>>> + Send;
+    /// Recreates `ingress` with the given MTU. Docker creates it at `swarm init` without one.
+    fn recreate_ingress(&self, mtu: u32) -> impl Future<Output = Result<()>> + Send;
 }
 
 pub fn api_supported(version: &str) -> bool {

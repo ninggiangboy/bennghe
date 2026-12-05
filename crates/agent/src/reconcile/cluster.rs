@@ -71,6 +71,32 @@ pub async fn apply_cluster<E: Engine>(engine: &E, spec: &ClusterSpec, deletions:
         remove_unwanted(engine, Kind::Service, &wanted_services, &mut report).await;
     }
 
+    // The routing-mesh network must carry the cluster MTU; Docker creates it without one.
+    if spec.overlay_mtu > 0 {
+        match engine.ingress_mtu().await {
+            Ok(Some(current)) if current == spec.overlay_mtu.to_string() => {}
+            Ok(_) => match engine.recreate_ingress(u32::try_from(spec.overlay_mtu).unwrap_or(1420)).await {
+                Ok(()) => report.changed += 1,
+                Err(e) => report.error(format!("recreating the ingress network with the cluster MTU: {e}")),
+            },
+            Err(e) => report.error(format!("reading the ingress network: {e}")),
+        }
+    }
+
+    // Labels the leader puts on Swarm nodes, so a service can target a ready one.
+    for update in &spec.node_labels {
+        match engine.set_node_labels(&update.node_id, update.labels.clone()).await {
+            Ok(()) => report.changed += 1,
+            Err(e) => report.error(format!("labelling Swarm node `{}`: {e}", update.node_id)),
+        }
+    }
+    for node_id in &spec.forget_node_ids {
+        match engine.forget_swarm_node(node_id).await {
+            Ok(()) => report.changed += 1,
+            Err(e) => report.error(format!("forgetting Swarm node `{node_id}`: {e}")),
+        }
+    }
+
     if let Some(current) = existing(engine, Kind::Network, &mut report).await {
         for network in &spec.networks {
             match current.get(&network.name) {
@@ -82,6 +108,7 @@ pub async fn apply_cluster<E: Engine>(engine: &E, spec: &ClusterSpec, deletions:
                         labels: labels(&hash(network.name.as_bytes()), &network.labels),
                         options: network.options.clone(),
                         internal: network.internal,
+                        ingress: false,
                     };
                     let result = engine.create_network(definition).await;
                     record(&mut report, "creating network", &network.name, result);
@@ -173,6 +200,36 @@ mod tests {
             }],
             ..Default::default()
         }
+    }
+
+    #[tokio::test]
+    async fn the_ingress_network_is_recreated_once_with_the_cluster_mtu() {
+        let engine = FakeEngine::leader();
+        let mut spec = ClusterSpec { overlay_mtu: 1420, ..Default::default() };
+        assert_eq!(apply_cluster(&engine, &spec, true).await.changed, 1, "the mesh network carries no MTU yet");
+        assert_eq!(apply_cluster(&engine, &spec, true).await.changed, 0, "a second pass leaves it alone");
+        assert_eq!(engine.ingress_mtu().await.unwrap().as_deref(), Some("1420"));
+
+        spec.overlay_mtu = 1380;
+        assert_eq!(apply_cluster(&engine, &spec, true).await.changed, 1, "a lower MTU forces a rebuild");
+        assert_eq!(engine.ingress_mtu().await.unwrap().as_deref(), Some("1380"));
+    }
+
+    #[tokio::test]
+    async fn the_leader_puts_labels_on_swarm_nodes_and_forgets_the_gone_ones() {
+        let engine = FakeEngine::leader();
+        let spec = ClusterSpec {
+            node_labels: vec![bn_proto::agent::SwarmNodeLabels {
+                node_id: "n1".into(),
+                labels: std::collections::HashMap::from([("bn.ready".to_owned(), "true".to_owned())]),
+            }],
+            forget_node_ids: vec!["gone".into()],
+            ..Default::default()
+        };
+        let report = apply_cluster(&engine, &spec, true).await;
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert_eq!(engine.labels("n1")["bn.ready"], "true");
+        assert_eq!(engine.forgotten(), ["gone"]);
     }
 
     #[tokio::test]

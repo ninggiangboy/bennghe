@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update clusters set swarm_id = coalesce(nullif($2::text, ''), swarm_id), swarm_manager_addr = nullif($3::text, ''),\n                          swarm_token_key_id = $4, swarm_worker_token = $5, swarm_manager_token = $6\n          where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d15757326f1d2e9de8f06064565b196d2697da20a0a3462be83b1fbb02ddc57e"
+}

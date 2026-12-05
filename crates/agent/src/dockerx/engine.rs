@@ -143,6 +143,7 @@ impl Engine for DockerEngine {
             driver: Some("overlay".into()),
             internal: Some(network.internal),
             attachable: Some(false),
+            ingress: network.ingress.then_some(true),
             options: Some(network.options),
             labels: Some(network.labels),
             ..Default::default()
@@ -328,5 +329,34 @@ impl Engine for DockerEngine {
     async fn firewall_backend(&self) -> Result<Option<String>> {
         let info = call(self.docker().await?.info()).await?;
         Ok(info.firewall_backend.and_then(|f| f.driver))
+    }
+
+    async fn ingress_mtu(&self) -> Result<Option<String>> {
+        let networks = call(self.docker().await?.list_networks(None)).await?;
+        Ok(networks
+            .into_iter()
+            .find(|n| n.name.as_deref() == Some("ingress") && n.scope.as_deref() == Some("swarm"))
+            .and_then(|n| n.options)
+            .and_then(|o| o.get("com.docker.network.driver.mtu").cloned()))
+    }
+
+    async fn recreate_ingress(&self, mtu: u32) -> Result<()> {
+        let docker = self.docker().await?;
+        let networks = call(docker.list_networks(None)).await?;
+        if let Some(network) = networks.into_iter().find(|n| n.name.as_deref() == Some("ingress") && n.scope.as_deref() == Some("swarm")) {
+            let id = network.id.unwrap_or_default();
+            // A swarm-scoped network is removed by name on a manager.
+            if !id.is_empty() {
+                call(docker.remove_network(&id)).await?;
+            }
+        }
+        let request = NetworkCreateRequest {
+            name: "ingress".into(),
+            driver: Some("overlay".into()),
+            ingress: Some(true),
+            options: Some(HashMap::from([("com.docker.network.driver.mtu".to_owned(), mtu.to_string())])),
+            ..Default::default()
+        };
+        call(docker.create_network(request)).await.map(|_| ())
     }
 }

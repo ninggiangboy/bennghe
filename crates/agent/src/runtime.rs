@@ -152,6 +152,12 @@ impl<E: Engine> Shared<E> {
         self.push(Item::Event(AgentEvent { item_id: new_id(), kind: kind.into(), at_unix_ms: now_ms(), data_json: data.to_string() }));
     }
 
+    /// Like `event`, but the payload is never logged: it may hold a secret.
+    fn quiet_event(&self, kind: &str, data: serde_json::Value) {
+        tracing::info!(kind, "event");
+        self.push(Item::Event(AgentEvent { item_id: new_id(), kind: kind.into(), at_unix_ms: now_ms(), data_json: data.to_string() }));
+    }
+
     /// Records the outcome first, so a repeated request is answered even after a restart.
     fn finish_job(&self, job_id: &str, success: bool, message: &str) {
         if let Err(e) = self.store.set_job_outcome(job_id, success, message) {
@@ -427,18 +433,18 @@ impl<E: Engine> Shared<E> {
     /// labels on nodes and forget nodes that have left.
     async fn lead(&self, cluster: &bn_proto::agent::ClusterSpec, network: &reconcile::NetworkOutcome) {
         if let Ok(tokens) = self.engine.join_tokens().await {
-            self.push(Item::Event(AgentEvent {
-                item_id: new_id(),
-                kind: "swarm.join_tokens".into(),
-                at_unix_ms: now_ms(),
-                data_json: serde_json::json!({
+            // An event rather than a new payload type: it already has an id, so the control plane
+            // acknowledges it and the outbox keeps it across an outage. It is never logged,
+            // because the tokens are secrets.
+            self.quiet_event(
+                "swarm.join_tokens",
+                serde_json::json!({
                     "swarm_id": tokens.swarm_id,
                     "worker": tokens.worker,
                     "manager": tokens.manager,
                     "manager_addr": network.wireguard.address,
-                })
-                .to_string(),
-            }));
+                }),
+            );
         }
         for labels in &cluster.node_labels {
             if let Err(e) = self.engine.set_node_labels(&labels.node_id, labels.labels.clone()).await {

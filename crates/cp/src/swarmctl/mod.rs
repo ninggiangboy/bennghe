@@ -115,6 +115,11 @@ pub struct NodeState {
     pub drained: bool,
     pub admin_drain: bool,
     pub leaving: bool,
+    /// The agent confirmed every readiness condition; services may be scheduled here.
+    pub ready: bool,
+    /// An admin marked this node for ingress or build work (phase 4 and 5 use them).
+    pub ingress: bool,
+    pub build: bool,
     /// The node the control plane picked to initialise the Swarm.
     pub is_first: bool,
 }
@@ -143,7 +148,7 @@ impl ClusterState {
 /// Reads the nodes of a cluster into the shape the decision functions take.
 pub async fn load_nodes(pool: &PgPool, cluster_id: Uuid) -> Result<Vec<NodeState>, sqlx::Error> {
     let rows = sqlx::query!(
-        r#"select id, wg_address, swarm_role, swarm_active, drained, availability, status, removed_at
+        r#"select id, wg_address, swarm_role, swarm_active, drained, availability, status, removed_at, ready, ingress, build
              from nodes where cluster_id = $1 and status <> 'revoked' and removed_at is null
              order by id"#,
         cluster_id
@@ -164,6 +169,9 @@ pub async fn load_nodes(pool: &PgPool, cluster_id: Uuid) -> Result<Vec<NodeState
             drained: r.drained,
             admin_drain: r.availability == "drain",
             leaving: r.status == "removing",
+            ready: r.ready,
+            ingress: r.ingress,
+            build: r.build,
             is_first: Some(r.id) == first,
         })
         .collect())
@@ -197,12 +205,16 @@ pub struct Tokens {
     pub manager: String,
 }
 
-/// The node labels every node spec carries, so a service can target a ready node.
-pub fn node_labels(node: &NodeState, ready: bool) -> HashMap<String, String> {
-    let mut labels = HashMap::new();
-    labels.insert("bn.ready".to_owned(), ready.to_string());
-    labels.insert("bn.manager".to_owned(), (node.role == Role::Manager).to_string());
-    labels
+/// The labels a Swarm node carries. `bn.ready` comes from the agent's readiness gate; the other
+/// two say what the admin asked the node to do. Services target `bn.ready`.
+pub fn node_labels(node: &NodeState) -> HashMap<String, String> {
+    HashMap::from([
+        ("bn.ready".to_owned(), node.ready.to_string()),
+        ("bn.manager".to_owned(), (node.role == Role::Manager).to_string()),
+        ("bn.ingress".to_owned(), node.ingress.to_string()),
+        ("bn.build".to_owned(), node.build.to_string()),
+        ("bn.node".to_owned(), node.id.to_string()),
+    ])
 }
 
 /// The `SwarmNodeLabels` entries for every node of a cluster, applied by the leader's agent.
@@ -285,6 +297,9 @@ mod tests {
             drained: false,
             admin_drain: false,
             leaving: false,
+            ready: true,
+            ingress: false,
+            build: false,
             is_first: false,
         }
     }
@@ -362,10 +377,15 @@ mod tests {
 
     #[test]
     fn readiness_and_manager_labels_are_derived_from_the_node() {
-        let manager = node(Role::Manager, "10.77.0.1/24");
-        let labels = node_labels(&manager, true);
-        assert_eq!(labels["bn.ready"], "true");
-        assert_eq!(labels["bn.manager"], "true");
+        let mut manager = node(Role::Manager, "10.77.0.1/24");
+        assert_eq!(node_labels(&manager)["bn.manager"], "true");
+        assert_eq!(node_labels(&manager)["bn.ready"], "true");
+        manager.ready = false;
+        manager.ingress = true;
+        let labels = node_labels(&manager);
+        assert_eq!(labels["bn.ready"], "false");
+        assert_eq!(labels["bn.ingress"], "true");
+        assert_eq!(labels["bn.build"], "false");
         let updates = label_updates(&[(manager.id, labels)]);
         assert_eq!(updates[0].node_id, manager.id.to_string());
     }
