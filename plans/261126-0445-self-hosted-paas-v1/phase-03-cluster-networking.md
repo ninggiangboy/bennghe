@@ -57,7 +57,8 @@ Node trong một cụm (có thể khác nhà cung cấp) được nối bằng W
 - [x] RBAC/audit cho route mới
 - [x] UI cụm
 
-Mã đã xong và test cục bộ xanh. **Chưa đóng phase:** các mục kiểm chứng dưới đây cần lab Incus
+Mã đã xong, đã qua review và test cục bộ, và **đã merge vào main** qua PR #6 (merge commit
+`40e79bd`, CI xanh cả bốn job). **Chưa đóng phase:** các mục kiểm chứng dưới đây cần lab Incus
 ba VM và một cụm thật trên hai nhà cung cấp; ba trong số đó là tiêu chí thành công của phase:
 
 - Cụm 3 node trên 2 nhà cung cấp: ping qua IP WG, `docker node ls` thấy 3 manager.

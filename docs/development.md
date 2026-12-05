@@ -38,6 +38,25 @@ The SQL queries are checked against the real schema at compile time. CI and anyo
 database build with `SQLX_OFFLINE=true`, which reads the committed `.sqlx/` directory. After
 changing a query or a migration, run `make gen` and commit the result.
 
+## Code that only exists on Linux
+
+The WireGuard, firewall, systemd and netlink paths are behind `#[cfg(target_os = "linux")]`, so a
+macOS checkout does not compile them. `make lint` and `make test` on a Mac therefore say nothing
+about that code — it can be broken in ways only CI sees. Two rules follow:
+
+- Nothing under `cfg(target_os = "linux")` may need root to compile or test. Tests run as an
+  unprivileged user in CI, where `bn-wg0` cannot be created and `iptables` is refused. Keep the
+  decision logic testable through the engine boundary and leave privileged side effects to a lab
+  run.
+- Before pushing a change to one of those paths, check it the way CI does. The cheapest local
+  approximation is a non-root Linux container sharing the checkout:
+
+  ```sh
+  docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/work -w /work \
+    -e SQLX_OFFLINE=true -e CARGO_TARGET_DIR=/target -v bn-linux-target:/target \
+    rust:1-bookworm bash -c "cargo clippy --workspace --all-targets -- -D warnings && cargo test -p bn-agent --lib"
+  ```
+
 ## The access-control gate
 
 Every API operation carries `x-permission` (`action`, `scope`, and `reauth` when it needs a recent

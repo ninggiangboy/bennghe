@@ -25,6 +25,16 @@ Implemented phase 3 of `plans/261126-0445-self-hosted-paas-v1` on `feat/phase-3-
 - Membership is decided in `swarmctl` and carried out by the agent; the control plane still never touches a Docker socket.
 - Removal preflight blocks on running tasks, an ingress node or the build node, and the API requires the node name to be typed before anything destructive starts.
 
+## Follow-up after the merge
+
+Merged to `main` as PR #6 (`40e79bd`). CI found five defects the macOS checkout cannot see,
+because the whole mesh, firewall and Swarm path is `#[cfg(target_os = "linux")]`: three compile
+errors and two unit tests that created a real `bn-wg0` and installed real iptables rules, which an
+unprivileged runner cannot do. Fixed in `ba39988` and `b18abaa`; the tests now assert
+cache-before-apply and the no-token refusal through the fake engine, so they run everywhere.
+`docs/development.md` gained a section on checking Linux-only code in a non-root container before
+pushing, so the next person does not repeat this.
+
 ## Next steps
 
 - Run the three-VM Incus lab and a cluster across two providers: mesh reachability, reboot with the control plane down, the 50 MB MTU check through `bn-system` and a stack overlay, and the readiness gate.
