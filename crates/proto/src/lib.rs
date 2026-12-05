@@ -27,6 +27,15 @@ pub const MAX_AGENT_FRAME_BYTES: usize = 1024 * 1024;
 /// Largest frame accepted before the peer has proved who it is.
 pub const MAX_HANDSHAKE_FRAME_BYTES: usize = 8 * 1024;
 
+/// The WireGuard interface every node uses.
+pub const WG_INTERFACE: &str = "bn-wg0";
+/// Ports Swarm needs on the overlay, opened on `bn-wg0` and only there.
+pub const SWARM_PORTS: &[&str] = &["2377/tcp", "7946/tcp", "7946/udp", "4789/udp"];
+/// Ports the platform publishes to the internet. Traefik is the only public entry point.
+pub const TRAEFIK_PORTS: &[&str] = &["80/tcp", "443/tcp"];
+/// Addresses the overlay lives in, as `netpolicy` also assumes.
+pub const WG_SUPERNET: (std::net::Ipv4Addr, u8) = (std::net::Ipv4Addr::new(10, 77, 0, 0), 16);
+
 /// Seconds between WebSocket pings, short enough for proxies that cut idle connections.
 pub const PING_INTERVAL_SECS: u64 = 20;
 

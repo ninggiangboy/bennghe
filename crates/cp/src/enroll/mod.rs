@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::{
     audit::{self, Actor, Entry},
     events::{self, Event, kind},
+    netalloc,
     util::{random_base62, sha256},
 };
 
@@ -64,7 +65,8 @@ pub async fn enroll(
 ) -> Result<Enrolled, EnrollError> {
     let mut tx = pool.begin().await?;
     let found = sqlx::query!(
-        "select j.id, j.cluster_id, c.name as cluster_name from join_tokens j join clusters c on c.id = j.cluster_id
+        "select j.id, j.cluster_id, c.name as cluster_name, c.wg_subnet, c.wg_mtu from join_tokens j
+           join clusters c on c.id = j.cluster_id
           where j.token_hash = $1 and j.used_at is null and j.expires_at > now() for update of j",
         sha256(token.as_bytes())
     )
@@ -72,16 +74,34 @@ pub async fn enroll(
     .await?
     .ok_or(EnrollError::BadToken)?;
 
+    // The address and the name are allocated inside the same transaction as the node row, so a
+    // node never exists without an address in the mesh.
+    let subnet = match netalloc::parse_subnet(found.wg_subnet.as_deref()) {
+        Some(subnet) => subnet,
+        None => {
+            let allocated = netalloc::allocate_subnet(&mut tx).await?;
+            sqlx::query!("update clusters set wg_subnet = $2 where id = $1", found.cluster_id, allocated.to_string())
+                .execute(&mut *tx)
+                .await?;
+            allocated
+        }
+    };
+    let address = netalloc::allocate_address(&mut tx, found.cluster_id, subnet).await?;
+    let address = netalloc::interface_address(address, subnet);
+    let wg_public_key = (!node.wg_public_key.is_empty()).then_some(node.wg_public_key.clone());
+
     let name = node_name(&node.hostname);
     let node_id = sqlx::query_scalar!(
-        "insert into nodes (cluster_id, name, public_key, adopted_epoch, hostname, public_ip)
-         values ($1, $2, $3, $4, $5, $6) returning id",
+        "insert into nodes (cluster_id, name, public_key, adopted_epoch, hostname, public_ip, wg_address, wg_public_key)
+         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
         found.cluster_id,
         name,
         public_key,
         epoch,
         node.hostname,
-        ip
+        ip,
+        address,
+        wg_public_key
     )
     .fetch_one(&mut *tx)
     .await
@@ -98,7 +118,7 @@ pub async fn enroll(
         &Entry::new("node.enroll", "cluster")
             .scope_id(Some(found.cluster_id))
             .resource("node", node_id)
-            .meta(json!({ "name": name, "join_token_id": found.id })),
+            .meta(json!({ "name": name, "join_token_id": found.id, "wg_address": address })),
     )
     .await?;
     events::emit(
@@ -107,6 +127,7 @@ pub async fn enroll(
     )
     .await?;
     tx.commit().await?;
+    let _ = found.wg_mtu;
     Ok(Enrolled { node_id, cluster_id: found.cluster_id, cluster_name: found.cluster_name })
 }
 

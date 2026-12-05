@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select wg_mtu, wg_port from clusters where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wg_mtu",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "clusters",
+            "name": "wg_mtu"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "wg_port",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "clusters",
+            "name": "wg_port"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "824f08cbdbaf3bf18e6d8ef00e2cb2df32103eb8dd195996088dd4f119ebc317"
+}

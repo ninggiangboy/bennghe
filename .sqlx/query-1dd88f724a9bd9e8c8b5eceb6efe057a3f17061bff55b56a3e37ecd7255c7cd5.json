@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, split_part(wg_address, chr(47), 1) as address, swarm_role, swarm_active, drained, availability, status,\n                  removed_at\n             from nodes where cluster_id = $1 and status <> 'revoked' and removed_at is null\n             order by id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "address",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "swarm_role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "swarm_role"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "swarm_active",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "swarm_active"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "drained",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "drained"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "availability",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "availability"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "removed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "removed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "1dd88f724a9bd9e8c8b5eceb6efe057a3f17061bff55b56a3e37ecd7255c7cd5"
+}

@@ -1,29 +1,28 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into clusters (name, created_by) values ($1, $2) returning id",
+  "query": "select wg_subnet::text from clusters where id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
-        "type_info": "Uuid",
+        "name": "wg_subnet",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "clusters",
-            "name": "id"
+            "name": "wg_subnet"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Uuid"
       ]
     },
     "nullable": [
-      false
+      true
     ]
   },
-  "hash": "72ffd1564307739fcb3cefda8ccc1da34626f97f66ff5cf64498065769c5ea38"
+  "hash": "89ba1133768e6560050a7933dc6d795eecb5f2add8eb25cbde6b915f8415c8d6"
 }

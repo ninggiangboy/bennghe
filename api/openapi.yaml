@@ -516,6 +516,44 @@ paths:
       x-permission:
         action: node.join_token.create
         scope: cluster
+  /api/v1/clusters/{cluster_id}/mtu:
+    post:
+      tags:
+      - cluster-networking
+      summary: |-
+        Changes the cluster's overlay MTU. The plan requires this to be explicit, because every
+        network has to be recreated for it to take effect.
+      operationId: clusters_set_mtu
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetMtu'
+        required: true
+      responses:
+        '202':
+          description: Recorded; every node is told to rebuild its networks
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: cluster.mtu.update
+        scope: cluster
   /api/v1/clusters/{cluster_id}/nodes:
     get:
       tags:
@@ -574,6 +612,56 @@ paths:
       x-permission:
         action: node.read
         scope: cluster
+    delete:
+      tags:
+      - cluster-networking
+      summary: |-
+        Starts a safe removal: drain, demote, leave, forget. Refused while data would be lost without
+        a second confirmation.
+      operationId: nodes_remove
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveNode'
+        required: true
+      responses:
+        '202':
+          description: Removal started
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.remove
+        reauth: true
+        scope: cluster
   /api/v1/clusters/{cluster_id}/nodes/{node_id}/confirm-ip:
     post:
       tags:
@@ -604,6 +692,84 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
       x-permission:
         action: node.ip.confirm
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}/drain:
+    post:
+      tags:
+      - cluster-networking
+      summary: |-
+        Takes a node out of scheduling or puts it back. Drain is wanted, not immediate: the agent
+        applies it and the next heartbeat confirms.
+      operationId: nodes_drain
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Drain'
+        required: true
+      responses:
+        '202':
+          description: Recorded; the agent applies it
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.drain
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}/labels:
+    post:
+      tags:
+      - cluster-networking
+      summary: Marks a node as an ingress or build node. The readiness label itself belongs to the agent.
+      operationId: nodes_set_labels
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetLabels'
+        required: true
+      responses:
+        '204':
+          description: Changed
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.label.set
         scope: cluster
   /api/v1/clusters/{cluster_id}/nodes/{node_id}/metrics:
     get:
@@ -642,6 +808,40 @@ paths:
       x-permission:
         action: node.metrics.read
         scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}/removal-preflight:
+    get:
+      tags:
+      - cluster-networking
+      operationId: nodes_removal_preflight
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovalPreflight'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.remove.preflight
+        scope: cluster
   /api/v1/clusters/{cluster_id}/nodes/{node_id}/revoke:
     post:
       tags:
@@ -677,6 +877,126 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
       x-permission:
         action: node.revoke
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}/role:
+    post:
+      tags:
+      - cluster-networking
+      summary: Promotes or demotes a node. Demoting the last of too few managers is refused.
+      operationId: nodes_set_role
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetRole'
+        required: true
+      responses:
+        '204':
+          description: Changed
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.role.set
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/nodes/{node_id}/wg-endpoint:
+    post:
+      tags:
+      - cluster-networking
+      summary: Overrides the endpoint a peer publishes, for a node behind NAT or with a port forward.
+      operationId: nodes_set_endpoint
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: node_id
+        in: path
+        description: Node id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetEndpoint'
+        required: true
+      responses:
+        '204':
+          description: Changed
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.wg.override
+        scope: cluster
+  /api/v1/clusters/{cluster_id}/swarm-nodes:
+    get:
+      tags:
+      - cluster-networking
+      operationId: clusters_swarm_nodes
+      parameters:
+      - name: cluster_id
+        in: path
+        description: Cluster id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SwarmNodeView'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+      x-permission:
+        action: node.swarm.read
         scope: cluster
   /api/v1/health:
     get:
@@ -1232,6 +1552,11 @@ components:
         token:
           type: string
           description: The token itself. It is never shown again.
+    Drain:
+      type: object
+      properties:
+        drain:
+          type: boolean
     ErrorBody:
       type: object
       required:
@@ -1498,6 +1823,27 @@ components:
           items:
             type: string
           description: Shown once. Each works a single time if the authenticator is lost.
+    RemovalPreflight:
+      type: object
+      description: What blocks a removal, so the UI can offer to back up or move data first.
+      required:
+      - blocked
+      - reasons
+      properties:
+        blocked:
+          type: boolean
+        reasons:
+          type: array
+          items:
+            type: string
+    RemoveNode:
+      type: object
+      required:
+      - confirmation
+      properties:
+        confirmation:
+          type: string
+          description: Typed by the admin to confirm that data on the node may be lost.
     SecuritySettings:
       type: object
       required:
@@ -1534,6 +1880,25 @@ components:
           type: boolean
         user:
           $ref: '#/components/schemas/UserSummary'
+    SetEndpoint:
+      type: object
+      properties:
+        endpoint:
+          type:
+          - string
+          - 'null'
+          description: An address peers should dial instead of the detected public IP, such as `203.0.113.7:51820`.
+    SetLabels:
+      type: object
+      properties:
+        build:
+          type:
+          - boolean
+          - 'null'
+        ingress:
+          type:
+          - boolean
+          - 'null'
     SetMember:
       type: object
       required:
@@ -1542,6 +1907,23 @@ components:
         role:
           type: string
           description: '`admin`, `developer` or `viewer`. Owner is an installation-wide role and cannot be set here.'
+    SetMtu:
+      type: object
+      required:
+      - mtu
+      properties:
+        mtu:
+          type: integer
+          format: int32
+          description: 'New overlay MTU for the cluster. Lowering below 1420 is disruptive: networks are recreated.'
+    SetRole:
+      type: object
+      required:
+      - role
+      properties:
+        role:
+          type: string
+          description: '`manager` or `worker`.'
     SetupRequest:
       type: object
       required:
@@ -1567,6 +1949,35 @@ components:
       properties:
         needs_setup:
           type: boolean
+    SwarmNodeView:
+      type: object
+      required:
+      - swarm_node_id
+      - hostname
+      - address
+      - role
+      - availability
+      - state
+      - tasks_running
+      - leader
+      properties:
+        address:
+          type: string
+        availability:
+          type: string
+        hostname:
+          type: string
+        leader:
+          type: boolean
+        role:
+          type: string
+        state:
+          type: string
+        swarm_node_id:
+          type: string
+        tasks_running:
+          type: integer
+          format: int32
     TotpEnrolment:
       type: object
       required:

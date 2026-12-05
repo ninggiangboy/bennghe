@@ -127,6 +127,14 @@ pub static RULES: &[Rule] = &[
     rule("node.metrics.read", Cluster, Some(Viewer)),
     rule("node.revoke", Cluster, Some(Admin)),
     rule("node.ip.confirm", Cluster, Some(Admin)),
+    rule("node.label.set", Cluster, Some(Admin)),
+    rule("node.role.set", Cluster, Some(Admin)),
+    rule("node.drain", Cluster, Some(Admin)),
+    rule("node.remove", Cluster, Some(Admin)),
+    rule("node.remove.preflight", Cluster, Some(Admin)),
+    rule("node.swarm.read", Cluster, Some(Viewer)),
+    rule("node.wg.override", Cluster, Some(Admin)),
+    rule("cluster.mtu.update", Cluster, Some(Admin)),
 ];
 
 pub fn rule_for(action: &str) -> Option<&'static Rule> {
@@ -147,6 +155,8 @@ pub static REAUTH_ACTIONS: &[&str] = &[
     "service.privileged.enable",
     "database.public.enable",
     "cluster.delete",
+    // Removing a node can destroy a database; it needs a fresh password check.
+    "node.remove",
 ];
 
 /// What a user who must still enrol a second factor may do.

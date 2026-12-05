@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update clusters set swarm_id = coalesce(nullif($2::text, ''), swarm_id), swarm_manager_addr = nullif($3::text, ''),\n                          swarm_token_key_id = $4, swarm_worker_token = $5, swarm_manager_token = $6\n          where id = $1 and (swarm_worker_token is distinct from $5 or swarm_manager_token is distinct from $6)\n        returning id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "clusters",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e76172bdbb0b11f9c6288daf0864b4b7bf85d71e510898e66f3e52e1a73e45a9"
+}

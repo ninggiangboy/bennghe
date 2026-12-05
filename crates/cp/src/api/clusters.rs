@@ -19,6 +19,7 @@ use crate::{
     desired,
     error::{ApiError, ApiResult, ErrorBody},
     httpserver::Authn,
+    netalloc,
     rbac::Scope,
 };
 
@@ -97,15 +98,25 @@ pub async fn create(
         return Err(ApiError::bad_request("name must be 1 to 100 characters"));
     }
     let mut tx = app.pool.begin().await?;
-    let id = sqlx::query_scalar!("insert into clusters (name, created_by) values ($1, $2) returning id", name, me.user_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(d) if d.is_unique_violation() => ApiError::conflict("a cluster with that name already exists"),
-            _ => e.into(),
-        })?;
-    audit::record(&mut tx, &me.actor, &Entry::new("cluster.create", "global").resource("cluster", id).meta(json!({ "name": name })))
-        .await?;
+    let subnet = netalloc::allocate_subnet(&mut tx).await?;
+    let id = sqlx::query_scalar!(
+        "insert into clusters (name, created_by, wg_subnet) values ($1, $2, $3) returning id",
+        name,
+        me.user_id,
+        subnet.to_string()
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(d) if d.is_unique_violation() => ApiError::conflict("a cluster with that name already exists"),
+        _ => e.into(),
+    })?;
+    audit::record(
+        &mut tx,
+        &me.actor,
+        &Entry::new("cluster.create", "global").resource("cluster", id).meta(json!({ "name": name, "wg_subnet": subnet.to_string() })),
+    )
+    .await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(load_one(&app, id).await?)))
 }

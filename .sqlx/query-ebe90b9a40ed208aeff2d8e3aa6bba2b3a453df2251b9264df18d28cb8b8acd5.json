@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select wg_subnet from clusters where wg_subnet is not null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wg_subnet",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "clusters",
+            "name": "wg_subnet"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ebe90b9a40ed208aeff2d8e3aa6bba2b3a453df2251b9264df18d28cb8b8acd5"
+}

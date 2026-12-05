@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Handling of messages from an authenticated agent.
-use bn_proto::agent::{AgentEvent, Heartbeat, JobLog, JobResult, ObservedState, envelope::Payload};
+use bn_proto::agent::{AgentEvent, Heartbeat, JobLog, JobResult, ObservedState, SwarmJoinTokens, envelope::Payload};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -87,10 +87,47 @@ pub async fn handle(app: &AppState, peer: &mut Peer, payload: Payload) -> Result
             observed_state(app, peer, observed).await?;
             Ok(Vec::new())
         }
-        // Authorised, and stored from phase 3 when the Swarm exists.
-        Payload::SwarmJoinTokens(_) => Ok(Vec::new()),
+        // Authorised for the leader only; the tokens are sealed and kept for the next node that joins.
+        Payload::SwarmJoinTokens(tokens) => {
+            swarm_tokens(app, peer, tokens).await?;
+            Ok(Vec::new())
+        }
         _ => Ok(Vec::new()),
     }
+}
+
+/// Stores tokens read from the Swarm, encrypted with the master key and bound to the cluster row.
+async fn swarm_tokens(app: &AppState, peer: &Peer, tokens: SwarmJoinTokens) -> Result<(), sqlx::Error> {
+    if tokens.worker.is_empty() || tokens.manager.is_empty() {
+        return Ok(());
+    }
+    let aad = format!("clusters:swarm_tokens:{}", peer.cluster_id);
+    let seal = |value: &str| {
+        app.secrets.seal(&aad, value.as_bytes()).map_err(|e| {
+            tracing::error!(error = %e, "sealing the Swarm join tokens failed");
+            sqlx::Error::Protocol("sealing the Swarm join tokens failed".into())
+        })
+    };
+    let worker = seal(&tokens.worker)?;
+    let manager = seal(&tokens.manager)?;
+    let changed = sqlx::query!(
+        "update clusters set swarm_id = coalesce(nullif($2::text, ''), swarm_id), swarm_manager_addr = nullif($3::text, ''),
+                          swarm_token_key_id = $4, swarm_worker_token = $5, swarm_manager_token = $6
+          where id = $1 and (swarm_worker_token is distinct from $5 or swarm_manager_token is distinct from $6)
+        returning id",
+        peer.cluster_id,
+        tokens.swarm_id,
+        tokens.manager_addr,
+        worker.key_id,
+        worker.data,
+        manager.data
+    )
+    .fetch_optional(&app.pool)
+    .await?;
+    if changed.is_some() {
+        tracing::info!(cluster_id = %peer.cluster_id, swarm_id = %tokens.swarm_id, "stored new Swarm join tokens");
+    }
+    Ok(())
 }
 
 async fn heartbeat(app: &AppState, peer: &Peer, beat: Heartbeat) -> Result<(), sqlx::Error> {
@@ -101,15 +138,26 @@ async fn heartbeat(app: &AppState, peer: &Peer, beat: Heartbeat) -> Result<(), s
         return Ok(());
     }
     node::report_applied(&app.pool, peer.node_id, app.identity.epoch, &beat.applied.unwrap_or_default()).await?;
-    if beat.swarm.is_some_and(|s| s.leader) {
-        // Only a node the control plane made a manager can claim leadership.
+    if let Some(swarm) = &beat.swarm {
+        // The Swarm state says whether a joining node got in, and whether a drain finished.
         sqlx::query!(
-            "update clusters c set leader_node_id = n.id from nodes n
-              where n.id = $1 and n.cluster_id = c.id and n.swarm_role = 'manager' and c.leader_node_id is distinct from n.id",
-            peer.node_id
+            "update nodes set swarm_active = $2, drained = $3 where id = $1 and status <> 'revoked'",
+            peer.node_id,
+            swarm.active,
+            swarm.drained
         )
         .execute(&app.pool)
         .await?;
+        if swarm.leader {
+            // Only a node the control plane made a manager can claim leadership.
+            sqlx::query!(
+                "update clusters c set leader_node_id = n.id from nodes n
+                  where n.id = $1 and n.cluster_id = c.id and n.swarm_role = 'manager' and c.leader_node_id is distinct from n.id",
+                peer.node_id
+            )
+            .execute(&app.pool)
+            .await?;
+        }
     }
     Ok(())
 }
@@ -220,10 +268,61 @@ async fn observed_state(app: &AppState, peer: &Peer, observed: ObservedState) ->
         secrets = observed.secrets.len(),
         configs = observed.configs.len(),
         services = observed.services.len(),
+        ready = observed.ready,
         "observed state"
     );
+    // The readiness gate decides whether services may be scheduled here, so it is stored even
+    // when it says no.
+    let not_ready: Vec<String> = observed.not_ready.iter().take(10).cloned().collect();
+    sqlx::query!(
+        "update nodes set ready = $2, not_ready = $3 where id = $1 and status <> 'revoked'",
+        peer.node_id,
+        observed.ready,
+        &not_ready
+    )
+    .execute(&app.pool)
+    .await?;
+    if let Some(swarm) = &observed.swarm {
+        sqlx::query!(
+            "update nodes set swarm_active = $2, drained = $3 where id = $1 and status <> 'revoked'",
+            peer.node_id,
+            swarm.active,
+            swarm.drained
+        )
+        .execute(&app.pool)
+        .await?;
+    }
+    // The leader reports the Swarm's nodes so the UI can show drain progress. Stored as a
+    // snapshot, replaced on every report.
+    if !observed.swarm_nodes.is_empty() {
+        replace_swarm_nodes(app, peer, &observed.swarm_nodes).await?;
+    }
     if let Some(applied) = observed.applied {
         node::report_applied(&app.pool, peer.node_id, app.identity.epoch, &applied).await?;
     }
     Ok(())
+}
+
+/// Replaces the stored Swarm node list of a cluster with what the leader just reported.
+async fn replace_swarm_nodes(app: &AppState, peer: &Peer, nodes: &[bn_proto::agent::SwarmNodeReport]) -> Result<(), sqlx::Error> {
+    let mut tx = app.pool.begin().await?;
+    sqlx::query!("delete from swarm_nodes where cluster_id = $1", peer.cluster_id).execute(&mut *tx).await?;
+    for node in nodes {
+        sqlx::query!(
+            "insert into swarm_nodes (cluster_id, swarm_node_id, hostname, address, role, availability, state, tasks_running, leader)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict do nothing",
+            peer.cluster_id,
+            node.node_id,
+            node.hostname,
+            node.address,
+            node.role,
+            node.availability,
+            node.state,
+            i32::try_from(node.tasks_running).unwrap_or(i32::MAX),
+            node.leader
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
 }

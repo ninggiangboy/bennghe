@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into node_removals (node_id, cluster_id, step, drain_deadline, started_by)\n         values ($1, $2, 'drain', now() + interval '10 minutes', $3)\n         on conflict (node_id) do update set step = excluded.step, started_at = now(), error = null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85b0f2aa02ef48d951c993118c379400f3454220b0a4e8fe1442fc0bf8b383b3"
+}

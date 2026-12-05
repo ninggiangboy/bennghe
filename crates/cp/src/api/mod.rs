@@ -7,6 +7,7 @@ mod agent;
 mod clusters;
 mod extract;
 mod health;
+mod networking;
 mod nodes;
 mod projects;
 mod session;
@@ -75,6 +76,14 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(nodes::node_metrics))
         .routes(routes!(nodes::revoke))
         .routes(routes!(nodes::confirm_ip))
+        .routes(routes!(networking::swarm_nodes))
+        .routes(routes!(networking::set_role))
+        .routes(routes!(networking::set_labels))
+        .routes(routes!(networking::drain))
+        .routes(routes!(networking::removal_preflight))
+        .routes(routes!(networking::remove))
+        .routes(routes!(networking::set_mtu))
+        .routes(routes!(networking::set_endpoint))
 }
 
 /// The OpenAPI document, without building any state. Used to generate `api/openapi.yaml`.

@@ -430,7 +430,13 @@ async fn nodes_may_only_speak_for_themselves_and_only_the_leader_for_the_swarm(p
     .unwrap();
 
     let mut node = Raw::connect(&cp, &paths).await;
-    node.send(Payload::SwarmJoinTokens(SwarmJoinTokens { worker: "w".into(), manager: "m".into(), manager_addr: "a".into() })).await;
+    node.send(Payload::SwarmJoinTokens(SwarmJoinTokens {
+        worker: "w".into(),
+        manager: "m".into(),
+        manager_addr: "a".into(),
+        swarm_id: "s".into(),
+    }))
+    .await;
     node.send(Payload::JobResult(JobResult {
         item_id: Uuid::new_v4().to_string(),
         job_id: job.to_string(),
@@ -439,7 +445,10 @@ async fn nodes_may_only_speak_for_themselves_and_only_the_leader_for_the_swarm(p
     }))
     .await;
     // A worker claiming to lead the Swarm is not believed.
-    let claim = Heartbeat { swarm: Some(SwarmStatus { active: true, node_id: "x".into(), manager: true, leader: true }), applied: None };
+    let claim = Heartbeat {
+        swarm: Some(SwarmStatus { active: true, node_id: "x".into(), manager: true, leader: true, drained: false }),
+        applied: None,
+    };
     node.send(Payload::Heartbeat(claim.clone())).await;
     eventually("both refusals are audited", || async {
         count(&pool, "select count(*) from audit_events where action = 'agent.message' and outcome = 'denied'").await == 2

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select coalesce(hostname, swarm_node_id) as \"name!\" from swarm_nodes\n          where cluster_id = $1 and (hostname = $2 or address like $3) and tasks_running > 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a2c07a6c8b5f6504e0a90a4892b2ba12a7af9dae537dd0ff648c46802fa75e08"
+}
