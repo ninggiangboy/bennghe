@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update swarm_nodes set tasks_running = 0 where cluster_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9aa4730d11d877ee0fca29ef550bbba94edc750fab3062a24f4b8594658b9d76"
+}

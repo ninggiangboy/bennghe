@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select wg_address from nodes\n            where cluster_id = $1 and swarm_role = 'manager' and status <> 'revoked' and removed_at is null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wg_address",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nodes",
+            "name": "wg_address"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "91237dab1da7684b457d8eab8498ebf511a88a306f15dd8ea46ef8341efd0f77"
+}

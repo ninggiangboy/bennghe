@@ -83,7 +83,7 @@ async fn serve(
     let server = tokio::spawn(async move {
         axum::serve(listener, service).await.unwrap();
     });
-    (App { router: built.router, pool: pool.clone() }, built.state, addr, server)
+    (App { router: built.router, pool: pool.clone(), state: built.state.clone() }, built.state, addr, server)
 }
 
 impl Cp {

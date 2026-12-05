@@ -79,7 +79,7 @@ pub async fn inputs(pool: &PgPool, app: Option<&AppState>, cluster_id: Uuid) -> 
         Some(Peer { node_id: r.id, public_key, endpoint, address })
     })
     .collect();
-    let cluster = swarmctl::load_cluster(pool, cluster_id).await.ok();
+    let cluster = swarmctl::load_cluster(pool, cluster_id).await?;
     let tokens = match app {
         Some(app) => tokens(pool, app, cluster_id).await?,
         None => None,
@@ -87,7 +87,7 @@ pub async fn inputs(pool: &PgPool, app: Option<&AppState>, cluster_id: Uuid) -> 
     Ok(ClusterInputs {
         nodes,
         peers,
-        cluster,
+        cluster: Some(cluster),
         mtu: u32::try_from(row.wg_mtu).unwrap_or(DEFAULT_MTU),
         wg_port: u16::try_from(row.wg_port).unwrap_or(DEFAULT_WG_PORT),
         tokens,

@@ -24,6 +24,8 @@ use uuid::Uuid;
 pub struct App {
     pub router: Router,
     pub pool: PgPool,
+    /// The shared state, so a test can call the same code the handlers do.
+    pub state: bn_cp::app::AppState,
 }
 
 pub async fn app(pool: PgPool) -> App {
@@ -41,8 +43,8 @@ pub async fn app_with(pool: PgPool, tweak: impl FnOnce(&mut Config)) -> App {
     jobs::init(&pool).await.unwrap();
     let mut config = Config::for_tests(dir);
     tweak(&mut config);
-    let router = app::build(pool.clone(), Arc::new(secrets), Arc::new(config), Arc::new(identity)).unwrap().router;
-    App { router, pool }
+    let built = app::build(pool.clone(), Arc::new(secrets), Arc::new(config), Arc::new(identity)).unwrap();
+    App { router: built.router, pool, state: built.state }
 }
 
 pub struct Resp {

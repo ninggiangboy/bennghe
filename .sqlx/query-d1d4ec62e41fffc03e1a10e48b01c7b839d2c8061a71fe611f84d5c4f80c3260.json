@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update clusters set swarm_token_key_id = $2, swarm_worker_token = $3, swarm_manager_token = $4 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d1d4ec62e41fffc03e1a10e48b01c7b839d2c8061a71fe611f84d5c4f80c3260"
+}

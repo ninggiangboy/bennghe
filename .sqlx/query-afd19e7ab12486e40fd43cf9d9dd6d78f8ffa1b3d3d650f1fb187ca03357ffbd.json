@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into swarm_nodes (cluster_id, swarm_node_id, hostname, address, tasks_running) values ($1, 'sn', 'busy', '10.77.0.2', 2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "afd19e7ab12486e40fd43cf9d9dd6d78f8ffa1b3d3d650f1fb187ca03357ffbd"
+}

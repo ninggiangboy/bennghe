@@ -365,7 +365,7 @@ pub async fn measure_path_mtu(peers: &[Peer]) -> Vec<(String, Option<u32>)> {
 
 #[cfg(not(target_os = "linux"))]
 pub async fn measure_path_mtu(peers: &[Peer]) -> Vec<(String, Option<u32>)> {
-    peers.iter().filter_map(|p| endpoint_ip(p)).map(|ip| (ip.to_string(), None)).collect()
+    peers.iter().filter_map(endpoint_ip).map(|ip| (ip.to_string(), None)).collect()
 }
 
 /// Rebuilds the interface from the local cache, for `bn-wg-up.service`.

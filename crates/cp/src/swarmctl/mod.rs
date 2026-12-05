@@ -16,6 +16,9 @@ use crate::{audit::Entry, events::kind, netalloc};
 pub const INITIAL_MANAGERS: i64 = 3;
 /// Nodes that were managers once keep the role when the cluster grows past `INITIAL_MANAGERS`.
 pub const MANAGER_FLOOR: i64 = 3;
+/// Swarm's control port. Peers dial the manager's overlay address on this port; it is not the
+/// WireGuard port, which carries the encrypted mesh itself.
+pub const SWARM_PORT: u16 = 2377;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -56,13 +59,7 @@ pub enum Membership {
 
 /// The role a node should hold, given how many managers the cluster has.
 pub fn next_role(current: Role, managers: i64) -> Role {
-    if current == Role::Manager {
-        Role::Manager
-    } else if managers < INITIAL_MANAGERS {
-        Role::Manager
-    } else {
-        Role::Worker
-    }
+    if current == Role::Manager || managers < INITIAL_MANAGERS { Role::Manager } else { Role::Worker }
 }
 
 /// Whether promoting one more manager would make the count even, which the UI warns about.
@@ -71,9 +68,11 @@ pub fn even_manager_warning(managers: i64) -> bool {
 }
 
 /// Manager endpoints a joining node can reach: the WireGuard address on Swarm's control port.
+/// Accepts either `10.77.0.1/24` or a bare `10.77.0.1`.
 pub fn manager_address(address: &str, port: u16) -> Option<String> {
-    let net: Ipv4Net = address.parse().ok()?;
-    Some(format!("{}:{port}", net.addr()))
+    let host = address.split('/').next()?.trim();
+    let ip: std::net::Ipv4Addr = host.parse().ok()?;
+    Some(format!("{ip}:{port}"))
 }
 
 /// The plan for one node, from its stored address, role and Swarm state.
@@ -94,10 +93,12 @@ pub fn membership(node: &NodeState, cluster: &ClusterState) -> Membership {
     if node.leaving {
         return Membership::Leave;
     }
-    if node.drained {
+    // An admin drain is wanted even before the agent has confirmed it; a drain the agent reports
+    // without one was set on the node itself.
+    if node.admin_drain || node.drained {
         return Membership::Drain;
     }
-    if !node.admin_drain && desired_role != node.role {
+    if desired_role != node.role {
         return if desired_role == Role::Manager { Membership::Promote } else { Membership::Demote };
     }
     let _ = address;
@@ -142,20 +143,22 @@ impl ClusterState {
 /// Reads the nodes of a cluster into the shape the decision functions take.
 pub async fn load_nodes(pool: &PgPool, cluster_id: Uuid) -> Result<Vec<NodeState>, sqlx::Error> {
     let rows = sqlx::query!(
-        r#"select id, split_part(wg_address, chr(47), 1) as address, swarm_role, swarm_active, drained, availability, status,
-                  removed_at
+        r#"select id, wg_address, swarm_role, swarm_active, drained, availability, status, removed_at
              from nodes where cluster_id = $1 and status <> 'revoked' and removed_at is null
              order by id"#,
         cluster_id
     )
     .fetch_all(pool)
     .await?;
-    let first = rows.iter().filter(|r| r.address.is_some()).map(|r| r.id).min();
+    // The node with the lowest overlay address is the one that initialises the Swarm. Addresses
+    // are allocated in join order, so this is stable across restarts and independent of the
+    // random UUIDs.
+    let first = rows.iter().filter_map(|r| r.wg_address.as_ref().map(|a| (a, r.id))).min().map(|(_, id)| id);
     Ok(rows
         .into_iter()
         .map(|r| NodeState {
             id: r.id,
-            wg_address: r.address,
+            wg_address: r.wg_address,
             role: if r.swarm_role == "manager" { Role::Manager } else { Role::Worker },
             swarm_active: r.swarm_active,
             drained: r.drained,
@@ -167,12 +170,12 @@ pub async fn load_nodes(pool: &PgPool, cluster_id: Uuid) -> Result<Vec<NodeState
 }
 
 pub async fn load_cluster(pool: &PgPool, cluster_id: Uuid) -> Result<ClusterState, sqlx::Error> {
-    let row = sqlx::query!("select swarm_id, wg_port from clusters where id = $1", cluster_id)
+    let row = sqlx::query!("select swarm_id from clusters where id = $1", cluster_id)
         .fetch_optional(pool)
         .await?
         .ok_or(sqlx::Error::RowNotFound)?;
     let managers = sqlx::query!(
-        r#"select split_part(wg_address, chr(47), 1) as address from nodes
+        r#"select wg_address from nodes
             where cluster_id = $1 and swarm_role = 'manager' and status <> 'revoked' and removed_at is null"#,
         cluster_id
     )
@@ -180,7 +183,8 @@ pub async fn load_cluster(pool: &PgPool, cluster_id: Uuid) -> Result<ClusterStat
     .await?;
     let mut addresses: Vec<String> = managers
         .into_iter()
-        .filter_map(|m| m.address.and_then(|a| manager_address(&a, u16::try_from(row.wg_port).unwrap_or(51820))))
+        // Swarm's control port, not the WireGuard port; they are different protocols.
+        .filter_map(|m| m.wg_address.and_then(|a| manager_address(&a, SWARM_PORT)))
         .collect();
     addresses.sort();
     let managers = i64::try_from(addresses.len()).unwrap_or(0);
@@ -307,6 +311,7 @@ mod tests {
     #[test]
     fn manager_endpoints_use_the_wireguard_address() {
         assert_eq!(manager_address("10.77.0.1/24", 2377).as_deref(), Some("10.77.0.1:2377"));
+        assert_eq!(manager_address("10.77.0.9", 2377).as_deref(), Some("10.77.0.9:2377"));
         assert_eq!(manager_address("nonsense", 2377), None);
     }
 
@@ -341,7 +346,7 @@ mod tests {
 
         let mut admin = n.clone();
         admin.admin_drain = true;
-        assert_eq!(membership(&admin, &cluster(1)), Membership::None, "an admin drain is not undone by the role rule");
+        assert_eq!(membership(&admin, &cluster(1)), Membership::Drain, "an admin drain is applied even before the role would change");
 
         let mut leaving = n;
         leaving.leaving = true;

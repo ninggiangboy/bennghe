@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update clusters set swarm_id = 'swarm-1' where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "08c8797a7d281c58cd298bea4de27b0da6802e821f1bbbf5a4303c11f9e865d8"
+}

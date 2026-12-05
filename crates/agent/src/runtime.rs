@@ -387,7 +387,9 @@ impl<E: Engine> Shared<E> {
             let mut errors = network.report.errors.clone();
 
             let node = reconcile::apply_node(&self.paths.managed_files(), &spec, deletions);
-            let node_ok = node.errors.is_empty() && errors.is_empty();
+            // A release proves itself by connecting and applying its files. Networking that needs
+            // root may fail without the agent being broken, so it is reported, not fatal.
+            let node_ok = node.errors.is_empty();
             errors.extend(node.errors);
 
             if let Some(cluster) = &state.cluster {
@@ -580,7 +582,13 @@ impl<E: Engine> Shared<E> {
 impl<E: Engine> Agent<E> {
     /// Opens the state of an enrolled node.
     pub fn open(paths: Paths, engine: E, options: Options) -> anyhow::Result<Self> {
-        Self::open_with(paths, crate::nodeprep::SystemPaths::default(), engine, options)
+        #[cfg(target_os = "linux")]
+        let system = crate::nodeprep::SystemPaths::default();
+        // Only a Linux node has the system files to place; elsewhere (a developer machine running
+        // the tests) they stay inside the agent's own directory.
+        #[cfg(not(target_os = "linux"))]
+        let system = crate::nodeprep::SystemPaths::under(&paths.data);
+        Self::open_with(paths, system, engine, options)
     }
 
     /// `open` with explicit system paths, so unit tests never touch `/etc` or `/var`.
