@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Removing a node",
+    "subtitle": "node_removals: drain, demote, leave, forget",
+    "visual_preset": "editorial",
+    "theme": "light",
+    "animation": "none"
+  },
+  "states": [
+    { "id": "start", "label": "Admin asks", "kind": "initial" },
+    { "id": "drain", "label": "Drain", "kind": "active" },
+    { "id": "wait", "label": "Wait for tasks", "kind": "waiting" },
+    { "id": "demote", "label": "Demote", "kind": "active" },
+    { "id": "leave", "label": "Leave", "kind": "active" },
+    { "id": "forget", "label": "Forget", "kind": "active" },
+    { "id": "done", "label": "Removed", "kind": "terminal-success" },
+    { "id": "stuck", "label": "Ask an admin", "kind": "failure-recoverable" }
+  ],
+  "transitions": [
+    { "from": "start", "to": "drain" },
+    { "from": "drain", "to": "wait" },
+    { "from": "wait", "to": "demote", "event": "drained" },
+    { "from": "demote", "to": "leave", "event": "worker" },
+    { "from": "leave", "to": "forget", "event": "left" },
+    { "from": "forget", "to": "done" },
+    { "from": "wait", "to": "stuck", "event": "timeout" }
+  ]
+}

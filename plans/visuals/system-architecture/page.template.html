@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bennghe — system architecture</title>
+<meta name="description" content="The boundaries, the trust path and the deliberate limits of Bennghe, a self-hosted PaaS with a Rust control plane and a small node agent.">
+<style>
+/*{{DIAGRAM_CSS}}*/
+
+/* ============================================================
+   Page system: warm paper, ink, one crimson accent.
+   Deliberately offline — no webfont request, no script beyond
+   the theme toggle, so the file opens anywhere.
+   ============================================================ */
+:root {
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-body: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --paper: #f4efe6;
+  --sheet: #fbf8f2;
+  --ink: #1b1814;
+  --ink-soft: #4a423a;
+  --ink-dim: #7d7367;
+  --rule: rgba(60, 44, 24, 0.13);
+  --rule-soft: rgba(60, 44, 24, 0.07);
+  --accent: #a02219;
+  --accent-soft: rgba(160, 34, 25, 0.09);
+  --accent-line: rgba(160, 34, 25, 0.35);
+  --built: #3f6212;
+  --built-soft: rgba(63, 98, 18, 0.1);
+  --planned: #8a5a09;
+  --planned-soft: rgba(138, 90, 9, 0.1);
+  --shadow: 0 1px 2px rgba(50, 35, 15, 0.05), 0 8px 24px -12px rgba(50, 35, 15, 0.18);
+}
+
+[data-theme="dark"] {
+  --paper: #14120f;
+  --sheet: #1c1916;
+  --ink: #ede5d8;
+  --ink-soft: #c3b8a8;
+  --ink-dim: #948878;
+  --rule: rgba(226, 210, 180, 0.14);
+  --rule-soft: rgba(226, 210, 180, 0.07);
+  --accent: #e0705c;
+  --accent-soft: rgba(224, 112, 92, 0.13);
+  --accent-line: rgba(224, 112, 92, 0.4);
+  --built: #a3c95a;
+  --built-soft: rgba(163, 201, 90, 0.12);
+  --planned: #d9a44a;
+  --planned-soft: rgba(217, 164, 74, 0.12);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.8);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #14120f;
+    --sheet: #1c1916;
+    --ink: #ede5d8;
+    --ink-soft: #c3b8a8;
+    --ink-dim: #948878;
+    --rule: rgba(226, 210, 180, 0.14);
+    --rule-soft: rgba(226, 210, 180, 0.07);
+    --accent: #e0705c;
+    --accent-soft: rgba(224, 112, 92, 0.13);
+    --accent-line: rgba(224, 112, 92, 0.4);
+    --built: #a3c95a;
+    --built-soft: rgba(163, 201, 90, 0.12);
+    --planned: #d9a44a;
+    --planned-soft: rgba(217, 164, 74, 0.12);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.8);
+  }
+/* Diagram art ships one plate per theme; only one is ever displayed. */
+.fig__art[data-variant="dark"] { display: none; }
+[data-theme="light"] .fig__art[data-variant="light"] { display: block; }
+[data-theme="light"] .fig__art[data-variant="dark"] { display: none; }
+[data-theme="dark"] .fig__art[data-variant="light"] { display: none; }
+[data-theme="dark"] .fig__art[data-variant="dark"] { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) .fig__art[data-variant="light"] { display: none; }
+  :root:not([data-theme="light"]):not([data-theme="dark"]) .fig__art[data-variant="dark"] { display: block; }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+
+body {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(52rem 32rem at 88% -12%, var(--accent-soft), transparent 70%),
+    radial-gradient(40rem 26rem at 4% 104%, rgba(63, 98, 18, 0.05), transparent 72%);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.62;
+  padding: 0 0 96px;
+  overflow-x: hidden;
+  text-rendering: optimizeLegibility;
+}
+
+.theme-toggle {
+  position: fixed; bottom: 20px; right: 20px; z-index: 300;
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid var(--rule); background: var(--sheet);
+  color: var(--ink-dim); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; line-height: 1;
+  box-shadow: var(--shadow);
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.theme-toggle:hover { color: var(--accent); border-color: var(--accent-line); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- shell ---------- */
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+.main { min-width: 0; }
+
+/* A sticky strip, not a sidebar: wide plates need the full column. */
+.toc {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 0 -32px;
+  padding: 11px 32px 10px;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-family: var(--font-mono);
+}
+.toc::-webkit-scrollbar { display: none; }
+.toc-title {
+  flex: 0 0 auto;
+  font-size: 9px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--ink-dim);
+  padding-right: 14px; margin-right: 6px;
+  border-right: 1px solid var(--rule);
+}
+.toc a {
+  flex: 0 0 auto;
+  font-size: 10.5px; line-height: 1.4; white-space: nowrap;
+  letter-spacing: -0.01em;
+  color: var(--ink-dim); text-decoration: none;
+  padding: 4px 8px;
+  border-bottom: 2px solid transparent;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.toc a:hover { color: var(--ink); }
+.toc a.active { color: var(--ink); border-bottom-color: var(--accent); }
+.toc a span { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 4px; }
+
+/* ---------- masthead ---------- */
+.masthead { padding: 76px 0 44px; }
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--accent);
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 26px;
+}
+.kicker::after { content: ""; height: 1px; flex: 1; background: var(--accent-line); }
+
+h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 6.2vw, 4.1rem);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+  max-width: 20ch;
+}
+h1 em { font-style: italic; color: var(--accent); }
+
+.standfirst {
+  margin-top: 26px;
+  max-width: 60ch;
+  font-size: 1.16rem;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.standfirst strong { color: var(--ink); font-weight: 600; }
+
+.facts {
+  margin-top: 40px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border-block: 1px solid var(--rule);
+}
+.fact { background: var(--paper); padding: 16px 18px 16px 0; }
+.fact + .fact { padding-left: 18px; }
+.fact dt {
+  font-family: var(--font-mono);
+  font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--ink-dim); margin-bottom: 4px;
+}
+.fact dd {
+  font-family: var(--font-display);
+  font-size: 1.5rem; line-height: 1.1; letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- sections ---------- */
+.section { padding: 52px 0 8px; border-top: 1px solid var(--rule-soft); }
+.section:first-of-type { border-top: none; }
+
+.sec-head {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 14px;
+  margin-bottom: 26px;
+  scroll-margin-top: 56px;
+}
+.sec-num {
+  font-family: var(--font-mono);
+  font-size: 11px; letter-spacing: 0.1em;
+  color: var(--accent);
+  padding-top: 0.75em;
+  font-variant-numeric: tabular-nums;
+}
+h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.72rem, 3vw, 2.18rem);
+  font-weight: 400;
+  line-height: 1.16;
+  letter-spacing: -0.014em;
+  text-wrap: balance;
+}
+.sec-sub {
+  grid-column: 2;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--ink-dim);
+  margin-top: 8px;
+}
+
+h3 {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  margin: 34px 0 12px;
+}
+
+.prose { max-width: 68ch; }
+.prose p + p { margin-top: 15px; }
+.prose a { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent-line); }
+.prose a:hover { border-bottom-color: var(--accent); }
+.prose strong { font-weight: 600; }
+
+code, .mono {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  letter-spacing: -0.01em;
+}
+p code, li code, td code {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 1px 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+footer code { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---------- figure plate ---------- */
+figure {
+  margin: 30px 0 8px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--sheet);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+/* Diagrams are the reason the page exists, so a plate is allowed to break out of the text
+   column on wide screens instead of shrinking labels below reading size. Narrow diagrams keep
+   their own measure: a sequence ladder stretched to 1360px reads worse, not better. */
+@media (min-width: 1200px) {
+  figure.fig--wide {
+    width: calc(100vw - 96px);
+    max-width: 1360px;
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+}
+figure.fig--medium { max-width: 900px; margin-inline: auto; }
+.fig__head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule-soft);
+  font-family: var(--font-mono);
+  font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.fig__head b { color: var(--ink); font-weight: 600; letter-spacing: 0.1em; }
+.fig__plate { padding: 6px 4px; overflow-x: auto; scrollbar-width: thin; }
+.fig__plate::-webkit-scrollbar { height: 6px; }
+.fig__plate::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 3px; }
+.fig__plate svg { min-width: 620px; }
+figcaption {
+  padding: 12px 16px 14px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  border-top: 1px solid var(--rule-soft);
+}
+figcaption b { color: var(--ink); font-weight: 600; }
+
+/* ---------- tables ---------- */
+.table-scroll { overflow-x: auto; margin: 20px 0 6px; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+caption {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--ink-dim);
+  padding-bottom: 10px;
+}
+th {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 9.5px; font-weight: 600; letter-spacing: 0.13em; text-transform: uppercase;
+  color: var(--ink-dim);
+  padding: 0 14px 9px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: bottom;
+}
+td {
+  padding: 11px 14px 11px 0;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+  color: var(--ink-soft);
+}
+td:first-child { color: var(--ink); }
+td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+
+.tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 2px;
+  white-space: nowrap;
+}
+.tag--built { background: var(--built-soft); color: var(--built); }
+.tag--planned { background: var(--planned-soft); color: var(--planned); }
+.tag--partial { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- callout ---------- */
+.note {
+  margin: 26px 0;
+  padding: 18px 22px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--accent);
+  border-radius: 0 3px 3px 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  max-width: 70ch;
+}
+.note b { color: var(--ink); font-weight: 600; }
+.note .label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 7px;
+}
+
+/* ---------- two-up ---------- */
+.duo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 28px;
+  margin: 24px 0 8px;
+}
+.duo > div { min-width: 0; }
+
+ol.steps, ul.plain { list-style: none; max-width: 68ch; }
+ol.steps { counter-reset: step; }
+ol.steps li {
+  position: relative;
+  padding-left: 34px;
+  margin-bottom: 13px;
+  color: var(--ink-soft);
+}
+ol.steps li::before {
+  counter-increment: step;
+  content: counter(step, decimal-leading-zero);
+  position: absolute; left: 0; top: 0.08em;
+  font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 0.04em;
+  color: var(--accent);
+}
+ul.plain li {
+  position: relative;
+  padding-left: 18px;
+  margin-bottom: 9px;
+  color: var(--ink-soft);
+}
+ul.plain li::before {
+  content: "";
+  position: absolute; left: 0; top: 0.68em;
+  width: 7px; height: 1px;
+  background: var(--accent-line);
+}
+ol.steps b, ul.plain b { color: var(--ink); font-weight: 600; }
+
+pre {
+  margin: 18px 0 8px;
+  padding: 16px 18px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+pre .c { color: var(--ink-dim); }
+
+/* ---------- footer ---------- */
+footer {
+  margin-top: 64px;
+  padding-top: 26px;
+  border-top: 1px solid var(--rule);
+  font-size: 13.5px;
+  color: var(--ink-dim);
+  max-width: 72ch;
+}
+footer code { color: var(--ink-soft); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1000px) {
+  .wrap { padding: 0 22px; }
+  .toc { margin: 0 -22px; padding: 10px 22px 9px; }
+  .masthead { padding-top: 40px; }
+  .sec-head { grid-template-columns: 1fr; gap: 6px; }
+  .sec-num { padding-top: 0; }
+  .sec-sub { grid-column: 1; }
+  .fig__plate svg { min-width: 620px; }
+}
+@media (max-width: 620px) {
+  body { font-size: 16px; }
+  .wrap { padding: 0 16px; }
+  .toc { margin: 0 -16px; padding: 9px 16px 8px; }
+  .toc-title { display: none; }
+  .masthead { padding-top: 26px; }
+  .facts { grid-template-columns: repeat(2, 1fr); }
+  .fact { padding: 14px 12px 14px 0; }
+  .fact + .fact { padding-left: 14px; }
+  .fact:nth-child(odd) { padding-left: 0; }
+  .fig__head { flex-direction: column; gap: 3px; }
+  .fig__head::after {
+    content: "scroll to pan \2192";
+    font-size: 9px; letter-spacing: 0.14em;
+    color: var(--accent);
+    opacity: 0.8;
+  }
+  .fig__plate { padding: 4px 0; }
+  /* Keep labels legible and let the plate pan horizontally rather than shrink the diagram. */
+  .fig__plate svg { min-width: 660px; }
+  figcaption { font-size: 14px; padding: 11px 14px 13px; }
+  figure { margin-inline: -16px; border-radius: 0; border-inline: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle light and dark theme"></button>
+<script>
+(function () {
+  var t = document.getElementById('themeToggle');
+  var saved = localStorage.getItem('bn-visual-theme');
+  var initial = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  if (saved) document.documentElement.setAttribute('data-theme', initial);
+  t.textContent = initial === 'dark' ? '\u2600' : '\u263E';
+  t.addEventListener('click', function () {
+    var current = document.documentElement.getAttribute('data-theme')
+      || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    var next = current === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('bn-visual-theme', next);
+    t.textContent = next === 'dark' ? '\u2600' : '\u263E';
+  });
+})();
+</script>
+
+<div class="wrap">
+
+<nav class="toc" id="toc" aria-label="Contents">
+  <div class="toc-title">Bennghe</div>
+  <a href="#shape">01 Shape</a>
+  <a href="#boundaries">02 Scopes</a>
+  <a href="#trust">03 Trust</a>
+  <a href="#scope">04 Boot</a>
+  <a href="#gate">05 Gate</a>
+  <a href="#state">06 State</a>
+  <a href="#lifecycle">07 Removal</a>
+  <a href="#limits">08 Limits</a>
+  <a href="#map">09 Status</a>
+  <a href="#verify">10 Verify</a>
+</nav>
+
+<div class="main">
+
+<header class="masthead">
+  <div class="kicker">Bennghe · system architecture</div>
+  <h1>One control plane, and nodes that only <em>dial out</em></h1>
+  <p class="standfirst">
+    Bennghe runs a fleet of VPS clusters from a single control plane you install yourself. The
+    architecture follows from one constraint and one distrust: the agent must be small enough for a
+    512&nbsp;MB server, and <strong>the control plane must never be able to reach into a node</strong>.
+    Everything below is a consequence of those two rules.
+  </p>
+
+  <dl class="facts">
+    <div class="fact"><dt>Rust, one workspace</dt><dd>5 crates</dd></div>
+    <div class="fact"><dt>API operations</dt><dd>47</dd></div>
+    <div class="fact"><dt>Database tables</dt><dd>20</dd></div>
+    <div class="fact"><dt>Agent idle budget</dt><dd>10 MB</dd></div>
+    <div class="fact"><dt>Measured spike</dt><dd>1.2 MB</dd></div>
+    <div class="fact"><dt>Current phase</dt><dd>3 of 12</dd></div>
+  </dl>
+</header>
+
+<!-- ================= 01 ================= -->
+<section class="section">
+  <div class="sec-head" id="shape">
+    <div class="sec-num">01</div>
+    <h2>A PaaS is three boundaries, not one process</h2>
+    <div class="sec-sub">crates/cp · crates/agent · crates/proto</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      The tempting design is a server that holds SSH keys and configures machines directly. Bennghe
+      does the opposite. Each node runs an agent that <strong>opens the connection</strong>; the
+      control plane holds no credentials for the machines it manages, and a server behind NAT is
+      ordinary. The price is an agent to write and keep updated; the return is that compromising the
+      control plane's network position gains nothing on its own.
+    </p>
+    <p>
+      Three boundaries follow, and the code is organised around them. The <em>control plane</em> is
+      one Rust binary with the React UI compiled into it, plus PostgreSQL, and it owns every durable
+      decision. The <em>agent</em> is a static binary that runs as root on one node, verifies that
+      its instructions were signed, and applies them. The <em>cluster</em> is a Docker Swarm whose
+      nodes speak only over a WireGuard mesh.
+    </p>
+  </div>
+
+  <figure class="fig--wide">
+    <div class="fig__head"><b>Figure 1</b><span>Deployment boundaries · built</span></div>
+    <div class="fig__plate"><div class="fig__frame" data-art="topology"></div></div>
+    <figcaption>
+      The control plane never joins the mesh and never touches a Docker socket. Agents reach it
+      outbound over <code>wss://</code>; the mesh carries node-to-node traffic only, so Swarm ports
+      are never exposed to the internet.
+    </figcaption>
+  </figure>
+
+  <div class="duo">
+    <div>
+      <h3>What the control plane owns</h3>
+      <ul class="plain">
+        <li><b>All durable state</b> — identity, projects, clusters, nodes, audit, events, jobs.</li>
+        <li><b>Every decision</b> — who is a manager, who drains, who is removed, which node gets which address.</li>
+        <li><b>All keys</b> — the encryption key for secrets at rest, and the Ed25519 key that signs desired state.</li>
+        <li><b>TLS for itself</b> — its own ACME client, no Caddy in front.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What it deliberately does not do</h3>
+      <ul class="plain">
+        <li><b>No Docker socket</b> — it cannot start, stop or inspect a container.</li>
+        <li><b>No SSH</b> — there are no node credentials to steal.</li>
+        <li><b>No routing</b> — Traefik reads configuration files the agent writes, not the Docker API.</li>
+        <li><b>No shell</b> — there is no remote-execution endpoint to build a backdoor from.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 02 ================= -->
+<section class="section">
+  <div class="sec-head" id="boundaries">
+    <div class="sec-num">02</div>
+    <h2>Two scopes, so a node can never be told to do cluster work</h2>
+    <div class="sec-sub">reconcile::apply_node · reconcile::apply_cluster</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      Desired state is split by scope. <strong>Node state</strong> is applied by each node's own
+      agent: the WireGuard interface, the firewall, the files Docker reads, the boot unit. <strong>Cluster
+      state</strong> — services, overlay networks, secrets — is applied only by the agent running on
+      the current Swarm leader. A worker receives no cluster instructions at all, so it cannot
+      accidentally schedule or delete anything.
+    </p>
+    <p>
+      The order inside a pass matters more than it looks. The overlay must exist before the firewall
+      can name it, and before Swarm advertises an address that peers will try to reach: a node whose
+      <code>bn-wg0</code> failed is reported not-ready and is refused a Swarm join rather than
+      black-holing traffic.
+    </p>
+  </div>
+
+  <figure class="fig--wide">
+    <div class="fig__head"><b>Figure 2</b><span>Scopes and appliers · built</span></div>
+    <div class="fig__plate"><div class="fig__frame" data-art="scopes"></div></div>
+    <figcaption>
+      Both paths end in observed state, which travels back through the agent's outbox. Nothing is
+      considered done because it was sent — only because it was reported.
+    </figcaption>
+  </figure>
+</section>
+
+<!-- ================= 03 ================= -->
+<section class="section">
+  <div class="sec-head" id="trust">
+    <div class="sec-num">03</div>
+    <h2>The control plane proves itself first</h2>
+    <div class="sec-sub">crates/cp/src/agentgw · crates/agent/src/conn</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      A node enrols with a one-time token and pins the fingerprint of the signing key. From then on,
+      every connection is a handshake in which <strong>neither side reveals a secret before it has
+      verified the other</strong>. The control plane signs the agent's nonce before the agent sends
+      its join token, so a relay cannot harvest tokens by pretending to be a control plane.
+    </p>
+  </div>
+
+  <figure class="fig--medium">
+    <div class="fig__head"><b>Figure 3</b><span>Handshake · protocol 1.0</span></div>
+    <div class="fig__plate"><div class="fig__frame" data-art="handshake"></div></div>
+    <figcaption>
+      Dashed arrows are replies. The final line is the steady state: observed state and queued work
+      flow back over the same socket.
+    </figcaption>
+  </figure>
+
+  <div class="table-scroll">
+    <table>
+      <caption>What protects the channel</caption>
+      <thead>
+        <tr><th scope="col">Property</th><th scope="col">How</th><th scope="col">Why it is this way</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Impostor control plane</td>
+          <td>Pinned Ed25519 fingerprint, signed challenge</td>
+          <td>A relay or a hijacked hostname yields no trusted key, so the agent never sends a token.</td>
+        </tr>
+        <tr>
+          <td>Impostor agent</td>
+          <td>Signature over its nonce, node id and the host it dialled</td>
+          <td>A stolen node key only works for the host it was enrolled with.</td>
+        </tr>
+        <tr>
+          <td>Replay and rollback</td>
+          <td>Signed revision that only moves forward, plus an epoch</td>
+          <td>An old desired state is refused, so a restored backup cannot silently delete workloads.</td>
+        </tr>
+        <tr>
+          <td>Version skew</td>
+          <td>Control plane speaks protocol N and N-1; older agents get only an update instruction</td>
+          <td>Upgrades do not strand nodes, and the update-only channel is frozen by a test.</td>
+        </tr>
+        <tr>
+          <td>Lost results</td>
+          <td>Bounded outbox, 256 MiB: metrics dropped first, then the oldest logs</td>
+          <td>Job results and events are never dropped; a brief outage does not lose a deployment outcome.</td>
+        </tr>
+        <tr>
+          <td>Bad agent binary</td>
+          <td>minisign release signature, version read from the signed comment</td>
+          <td>A compromised control plane cannot ship a binary to its own nodes.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <span class="label">The uncomfortable truth</span>
+    The agent is root on its node and holds the Docker socket. <b>Whoever holds the control plane's
+    signing key effectively controls every node</b> — which is why the key is a file on disk with
+    mode 0600, and why the release key is compiled into the agent rather than served by the plane.
+  </div>
+</section>
+
+<!-- ================= 04 ================= -->
+<section class="section">
+  <div class="sec-head" id="scope">
+    <div class="sec-num">04</div>
+    <h2>What a node does at boot, before any network</h2>
+    <div class="sec-sub">crates/agent/src/nodeprep · wg · firewall · swarm</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      The hard case is not a healthy cluster; it is a reboot while the control plane is offline. The
+      agent caches the last accepted spec locally, and a systemd unit rebuilds the overlay and
+      restores the firewall <strong>before Docker starts</strong>. A node that cannot rebuild its
+      overlay fails closed instead of starting with an open network.
+    </p>
+  </div>
+
+  <div class="duo">
+    <div>
+      <h3>A reconcile pass</h3>
+      <ol class="steps">
+        <li><b>Node files</b> — boot unit, Docker drop-in, <code>daemon.json</code> MTU, registry CA.</li>
+        <li><b>WireGuard</b> — cache the spec, then create <code>bn-wg0</code>; measure path MTU before a join.</li>
+        <li><b>Firewall</b> — fail-closed rules in <code>DOCKER-USER</code>; requires an iptables backend.</li>
+        <li><b>Swarm</b> — after the address exists, init, join, promote, drain or leave as decided.</li>
+        <li><b>Readiness</b> — set <code>bn.ready</code> only when every condition above holds.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>The numbers that keep it cheap</h3>
+      <ul class="plain">
+        <li><b>Overlay</b> <code>10.77.0.0/16</code>, one <code>/24</code> per cluster, default MTU 1420.</li>
+        <li><b>Heartbeat</b> every 15 s; a node is offline after 60 s, with a 90 s grace at control-plane start.</li>
+        <li><b>Frames</b> 4 MiB down, 1 MiB up, 8 KiB before either side is authenticated.</li>
+        <li><b>Swarm</b> port 2377 over the overlay; 7946 and 4789 for gossip and VXLAN.</li>
+        <li><b>Managers</b> — the first three nodes; a node that was a manager keeps the role.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 05 ================= -->
+<section class="section">
+  <div class="sec-head" id="gate">
+    <div class="sec-num">05</div>
+    <h2>Authorisation is a property of the route, not of the handler</h2>
+    <div class="sec-sub">rbac::PermTable::from_openapi · httpserver::enforce</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      Every route is declared with an OpenAPI operation, and every operation declares
+      <code>x-permission</code>: an action, a scope and whether it needs a fresh check. At start-up
+      the access-control table is built <em>from that document</em>. A route without a declared
+      permission cannot be served, and a test fails the build when one is added — the rule is
+      enforced by construction rather than by reviewer memory.
+    </p>
+  </div>
+
+  <figure class="fig--wide">
+    <div class="fig__head"><b>Figure 4</b><span>Request gate · 47 operations</span></div>
+    <div class="fig__plate"><div class="fig__frame" data-art="gate"></div></div>
+    <figcaption>
+      Order is the point: identify, then prove the request came from our own page, then check the
+      role at the right scope, then check that the person re-authenticated recently. Every refusal is
+      audited with its reason, including the ones the caller never sees.
+    </figcaption>
+  </figure>
+
+  <div class="table-scroll">    <table>
+      <caption>Four decisions that are easy to get wrong</caption>
+      <thead>
+        <tr><th scope="col">Decision</th><th scope="col">Choice</th><th scope="col">Cost accepted</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Session storage</td>
+          <td>Opaque random token, stored only as SHA-256, in a <code>__Host-</code> cookie with a CSRF token tied to it</td>
+          <td>One database lookup per request, in exchange for instant revocation.</td>
+        </tr>
+        <tr>
+          <td>Second factor</td>
+          <td>The session token is replaced when the second factor succeeds</td>
+          <td>A captured pre-2FA token is worthless afterwards.</td>
+        </tr>
+        <tr>
+          <td>API tokens</td>
+          <td>Project-scoped; effective role is the lower of the token's role and its owner's current role</td>
+          <td>Demoting a person takes effect on their CI tokens immediately.</td>
+        </tr>
+        <tr>
+          <td>Sensitive operations</td>
+          <td>Need a password or code within five minutes; an API token can never satisfy it</td>
+          <td>Those operations exist only in the web UI, not for CI.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 06 ================= -->
+<section class="section">
+  <div class="sec-head" id="state">
+    <div class="sec-num">06</div>
+    <h2>One database, twenty tables, forward-only migrations</h2>
+    <div class="sec-sub">migrations/ · store/ · secrets/</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      PostgreSQL is the only durable state; there is no cache to invalidate and no second store to
+      reconcile. Secrets are encrypted with AES-256-GCM and bound to the row they belong to, so a
+      copied ciphertext fails to decrypt elsewhere. Migrations are named by timestamp and never
+      edited, which keeps parallel work from colliding on a number.
+    </p>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <caption>Schema, by concern</caption>
+      <thead>
+        <tr><th scope="col">Concern</th><th scope="col">Tables</th><th scope="col">Holds</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Identity</td>
+          <td class="mono">users · sessions · user_totp · recovery_codes · api_tokens</td>
+          <td>Passwords as Argon2, TOTP secrets sealed, recovery codes hashed, tokens project-scoped.</td>
+        </tr>
+        <tr>
+          <td>Access</td>
+          <td class="mono">projects · memberships</td>
+          <td>A role at a scope; a global role applies everywhere.</td>
+        </tr>
+        <tr>
+          <td>Audit and events</td>
+          <td class="mono">audit_events · agent_events</td>
+          <td>Append-only, including refusals, with the actor, scope and reason.</td>
+        </tr>
+        <tr>
+          <td>Keys and settings</td>
+          <td class="mono">encryption_keys · settings · setup_tokens</td>
+          <td>Key ids with a canary so a wrong key file fails at start-up.</td>
+        </tr>
+        <tr>
+          <td>Clusters and nodes</td>
+          <td class="mono">clusters · nodes · join_tokens · swarm_nodes · node_removals</td>
+          <td>Overlay addresses, epochs, readiness, removal progress.</td>
+        </tr>
+        <tr>
+          <td>Operations</td>
+          <td class="mono">node_metrics · node_jobs · node_job_logs</td>
+          <td>24-hour charts, job results and log tails.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 07 ================= -->
+<section class="section">
+  <div class="sec-head" id="lifecycle">
+    <div class="sec-num">07</div>
+    <h2>Destructive work is a slow state machine</h2>
+    <div class="sec-sub">swarmctl::removal · cluster::pending_adoption</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      Removing a node is the operation most likely to destroy data, so it is a sequence of small
+      decisions that survive an offline node. Nothing is forgotten until the node has drained and,
+      if it was a manager, been demoted. If the drain does not finish in ten minutes, the removal
+      stops and asks an admin rather than forcing its way through.
+    </p>
+  </div>
+
+  <figure class="fig--wide">
+    <div class="fig__head"><b>Figure 5</b><span>Node removal · 10-minute drain</span></div>
+    <div class="fig__plate"><div class="fig__frame" data-art="removal"></div></div>
+    <figcaption>
+      Each step is chosen from what the cluster reports, so a node that is offline for a while is
+      still removed correctly when it returns.
+    </figcaption>
+  </figure>
+
+  <div class="note">
+    <span class="label">Restore is a hold, not a resume</span>
+    Restoring the control plane from a backup puts every agent on hold: it applies additions but
+    deletes nothing until an admin confirms the cluster. Without <code>controlplane admin new-epoch</code>
+    the nodes are flagged as ahead of the database, and revocation and cluster deletion are refused
+    while any node is unconfirmed.
+  </div>
+</section>
+
+<!-- ================= 08 ================= -->
+<section class="section">
+  <div class="sec-head" id="limits">
+    <div class="sec-num">08</div>
+    <h2>Limits that are choices, not backlog</h2>
+    <div class="sec-sub">docs/system-architecture.md · known limits by design</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      Some boundaries are permanent for v1. They are written down so that a future change argues with
+      the reason instead of rediscovering the failure.
+    </p>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Limit</th><th scope="col">Why it exists</th><th scope="col">What you see</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>No relay for double NAT</td>
+          <td>A relay would need to carry every cluster's overlay traffic; out of scope for v1.</td>
+          <td>The UI says so instead of retrying forever.</td>
+        </tr>
+        <tr>
+          <td>One overlay MTU per cluster</td>
+          <td>A provider's path can be smaller than 1420; changing it recreates every overlay.</td>
+          <td>A brief interruption when it changes; a join is refused if the path is smaller.</td>
+        </tr>
+        <tr>
+          <td>Databases are not highly available</td>
+          <td>Swarm gives replicas and rescheduling, not replication.</td>
+          <td>Backups and restore are the answer, not failover.</td>
+        </tr>
+        <tr>
+          <td>Control plane is a single instance</td>
+          <td>High availability would need a second database, and a second source of truth.</td>
+          <td>Apps, cron and backups keep running while it is down.</td>
+        </tr>
+        <tr>
+          <td>Cron can skip a run</td>
+          <td>A leader change exactly on the trigger is not replayed.</td>
+          <td>Missed runs are not backfilled; the next one fires.</td>
+        </tr>
+        <tr>
+          <td>Pruning backups needs the plane online</td>
+          <td>Pruning is a control-plane job, not an agent job.</td>
+          <td>Storage can grow during a long outage.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 09 ================= -->
+<section class="section">
+  <div class="sec-head" id="map">
+    <div class="sec-num">09</div>
+    <h2>What exists today, and what the plan adds</h2>
+    <div class="sec-sub">plans/261126-0445-self-hosted-paas-v1 · 12 phases, 1 person</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      The work is deliberately sequential: networking before ingress, ingress before deploys,
+      deploys before databases. At the time of this snapshot, phases 1 to 3 have code and tests; the
+      remaining lab verification is listed in each phase file.
+    </p>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Piece</th><th scope="col">Where</th><th scope="col">State</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Control plane — API, auth, RBAC, audit, events, TLS, embedded UI</td><td class="mono">crates/cp</td><td><span class="tag tag--built">built</span></td></tr>
+        <tr><td>Agent protocol and the byte strings both sides sign</td><td class="mono">crates/proto · proto/bn/agent/v1</td><td><span class="tag tag--built">built</span></td></tr>
+        <tr><td>Agent — connection, reconciler, outbox, metrics, self-update</td><td class="mono">crates/agent</td><td><span class="tag tag--built">built</span></td></tr>
+        <tr><td>WireGuard mesh, firewall, Swarm membership</td><td class="mono">crates/agent/src/{wg,firewall,swarm} · crates/cp/src/{netalloc,swarmctl}</td><td><span class="tag tag--partial">lab open</span></td></tr>
+        <tr><td>Web UI — React and Vite, compiled into the binary</td><td class="mono">web/</td><td><span class="tag tag--built">built</span></td></tr>
+        <tr><td>Ingress and certificates — Traefik file provider, ACME, Cloudflare DNS-01</td><td class="mono">phase 4</td><td><span class="tag tag--planned">planned</span></td></tr>
+        <tr><td>Build and deploy — registry, BuildKit, rolling updates, rollback</td><td class="mono">phase 5</td><td><span class="tag tag--planned">planned</span></td></tr>
+        <tr><td>Databases, backups, cron, compose, previews</td><td class="mono">phases 6–11</td><td><span class="tag tag--planned">planned</span></td></tr>
+        <tr><td>Static helpers bind-mounted into user containers</td><td class="mono">crates/healthcheck · crates/envexec</td><td><span class="tag tag--planned">stubs</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note">
+    <span class="label">The one budget that shapes the code</span>
+    The agent must idle under <b>10 MB RSS on a 512 MB server</b>. That is why it runs a
+    current-thread runtime, bounds every queue, and caps the <code>redb</code> cache at 512 KiB. The
+    phase&nbsp;1 spike measured 1.2 MB in Rust against 6.5–12 MB for the same agent in Go — the whole
+    language choice rests on that headroom.
+  </div>
+</section>
+
+<!-- ================= 10 ================= -->
+<section class="section">
+  <div class="sec-head" id="verify">
+    <div class="sec-num">10</div>
+    <h2>How to check this page against the code</h2>
+    <div class="sec-sub">docs/development.md</div>
+  </div>
+
+  <div class="prose">
+    <p>
+      The page describes behaviour that the repository asserts. These are the commands that prove it,
+      and the one trap worth knowing on macOS.
+    </p>
+  </div>
+
+<pre><span class="c"># schema, migrations, rust tests, web tests</span>
+make test
+
+<span class="c"># fmt, clippy -D warnings, cargo-deny, eslint, tsc</span>
+make lint
+
+<span class="c"># regenerate the OpenAPI document, the TS client and offline sqlx data</span>
+make gen
+
+<span class="c"># the Linux-only paths (wg, firewall, systemd) do not compile on macOS</span>
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/work -w /work \
+  -e SQLX_OFFLINE=true -e CARGO_TARGET_DIR=/target -v bn-linux-target:/target \
+  rust:1-bookworm bash -c "cargo clippy --workspace --all-targets -- -D warnings && cargo test -p bn-agent --lib"</pre>
+
+  <div class="table-scroll">
+    <table>
+      <caption>Where to look for a claim on this page</caption>
+      <thead>
+        <tr><th scope="col">Claim</th><th scope="col">Source of truth</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Every route declares a permission</td><td class="mono">rbac/all_routes.rs · api/openapi.yaml</td></tr>
+        <tr><td>Handshake and frozen message tags</td><td class="mono">agentgw/handshake.rs · proto/bn/agent/v1/agent.proto</td></tr>
+        <tr><td>Reconcile ordering and readiness</td><td class="mono">agent/src/reconcile/network.rs · nodeprep/mod.rs</td></tr>
+        <tr><td>Address allocation and cluster slices</td><td class="mono">cp/src/netalloc/mod.rs</td></tr>
+        <tr><td>Removal state machine</td><td class="mono">cp/src/swarmctl/removal.rs</td></tr>
+        <tr><td>Secrets at rest and the canary</td><td class="mono">cp/src/secrets/mod.rs</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<footer>
+  <p>
+    Generated from the repository at <code>main</code> after the phase 3 merge. Diagrams are compiled
+    from typed specs in <code>plans/visuals/system-architecture/diagrams/</code> by
+    <code>build.mjs</code>; the page is self-contained and loads nothing from the network.
+    Every claim above traces to <code>docs/system-architecture.md</code>, the phase files, or the
+    code named beside it.
+  </p>
+</footer>
+
+</div><!-- /main -->
+</div><!-- /wrap -->
+
+<script>
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var sections = links.map(function (link) {
+    return { link: link, el: document.getElementById(link.getAttribute('href').slice(1)) };
+  }).filter(function (entry) { return entry.el; });
+
+  if (sections.length < 4) return;
+
+  var observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      links.forEach(function (l) { l.classList.remove('active'); });
+      var match = sections.find(function (s) { return s.el === entry.target; });
+      if (!match) return;
+      match.link.classList.add('active');
+      if (window.innerWidth <= 1000) {
+        match.link.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    });
+  }, { rootMargin: '-8% 0px -78% 0px' });
+
+  sections.forEach(function (s) { observer.observe(s.el); });
+
+  links.forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      var el = document.getElementById(link.getAttribute('href').slice(1));
+      if (!el) return;
+      e.preventDefault();
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      history.replaceState(null, '', '#' + el.id);
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Two scopes, one reconcile pass",
+    "subtitle": "node state on every node, cluster state on the leader only",
+    "visual_preset": "editorial",
+    "theme": "light",
+    "animation": "none"
+  },
+  "components": [
+    {
+      "id": "signed",
+      "label": "Signed desired state",
+      "description": "The revision only moves forward. Unsigned, older, or foreign-epoch state is refused.",
+      "role": "backend",
+      "layer": 0
+    },
+    {
+      "id": "node",
+      "label": "Node scope",
+      "description": "WireGuard, firewall, Docker files, the boot unit. Applied by each node's own agent.",
+      "role": "worker",
+      "layer": 1
+    },
+    {
+      "id": "leader",
+      "label": "Leader scope",
+      "description": "Services, overlay networks, secrets. Applied only by the agent on the current leader.",
+      "role": "worker",
+      "layer": 2
+    },
+    {
+      "id": "disk",
+      "label": "Files on the node",
+      "description": "Written atomically, cached so a reboot works without the control plane.",
+      "role": "storage",
+      "layer": 2
+    },
+    {
+      "id": "mesh",
+      "label": "bn-wg0 and firewall",
+      "description": "The interface first, then the fail-closed rules that name it.",
+      "role": "backend",
+      "layer": 3
+    },
+    {
+      "id": "swarm",
+      "label": "Swarm services",
+      "description": "Replicas, rescheduling and rolling updates, all from Swarm.",
+      "role": "backend",
+      "layer": 3
+    },
+    {
+      "id": "obs",
+      "label": "Observed state",
+      "description": "What actually converged, sent back through the bounded outbox.",
+      "role": "external",
+      "layer": 4
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "agentpass",
+      "label": "One agent, one pass",
+      "role": "on every node",
+      "components": [
+        "node",
+        "leader",
+        "disk",
+        "mesh",
+        "swarm"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "signed",
+      "to": "node"
+    },
+    {
+      "from": "signed",
+      "to": "leader"
+    },
+    {
+      "from": "node",
+      "to": "disk",
+      "label": "write"
+    },
+    {
+      "from": "node",
+      "to": "mesh"
+    },
+    {
+      "from": "leader",
+      "to": "swarm",
+      "label": "leader only"
+    },
+    {
+      "from": "disk",
+      "to": "obs"
+    },
+    {
+      "from": "mesh",
+      "to": "obs"
+    },
+    {
+      "from": "swarm",
+      "to": "obs"
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Where each boundary sits",
+    "subtitle": "one control plane host, many nodes, one Swarm per cluster",
+    "visual_preset": "editorial",
+    "theme": "light",
+    "animation": "none"
+  },
+  "components": [
+    {
+      "id": "people",
+      "label": "People and CI",
+      "description": "A browser session, or a CI job using a project-scoped token.",
+      "role": "external",
+      "layer": 0
+    },
+    {
+      "id": "cp",
+      "label": "Control plane",
+      "description": "HTTP API and embedded UI in one binary. Owns every durable decision.",
+      "role": "backend",
+      "layer": 1
+    },
+    {
+      "id": "pg",
+      "label": "PostgreSQL",
+      "description": "The only durable state: identity, projects, clusters, nodes, audit, events, job queue.",
+      "role": "database",
+      "layer": 2
+    },
+    {
+      "id": "identity",
+      "label": "Signing identity",
+      "description": "Ed25519 key and epoch. Signs every desired state an agent accepts.",
+      "role": "auth",
+      "layer": 2
+    },
+    {
+      "id": "agent",
+      "label": "bennghe-agent",
+      "description": "One static binary per node, root, dials out only. Verifies signatures before it applies anything.",
+      "role": "worker",
+      "layer": 3
+    },
+    {
+      "id": "mesh",
+      "label": "bn-wg0 mesh",
+      "description": "WireGuard interface rebuilt at boot from a cached spec.",
+      "role": "backend",
+      "layer": 3
+    },
+    {
+      "id": "swarm",
+      "label": "Docker Swarm",
+      "description": "Services, overlay networks and secrets. Applied only on the current leader.",
+      "role": "backend",
+      "layer": 4
+    },
+    {
+      "id": "traefik",
+      "label": "Traefik",
+      "description": "File provider only, never the Docker API. Phase 4.",
+      "role": "gateway",
+      "layer": 4
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "cphost",
+      "label": "Control plane host",
+      "role": "container",
+      "components": [
+        "cp",
+        "pg",
+        "identity"
+      ]
+    },
+    {
+      "id": "node",
+      "label": "Node",
+      "role": "root only",
+      "components": [
+        "agent",
+        "mesh"
+      ]
+    },
+    {
+      "id": "cluster",
+      "label": "Cluster",
+      "role": "cross-provider",
+      "components": [
+        "swarm",
+        "traefik"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "people",
+      "to": "cp",
+      "label": "HTTPS"
+    },
+    {
+      "from": "cp",
+      "to": "pg",
+      "label": "state"
+    },
+    {
+      "from": "cp",
+      "to": "identity",
+      "label": "sign"
+    },
+    {
+      "from": "cp",
+      "to": "agent",
+      "label": "WSS"
+    },
+    {
+      "from": "agent",
+      "to": "mesh",
+      "label": "peers"
+    },
+    {
+      "from": "agent",
+      "to": "swarm",
+      "label": "leader"
+    },
+    {
+      "from": "agent",
+      "to": "traefik",
+      "label": "files"
+    }
+  ]
+}

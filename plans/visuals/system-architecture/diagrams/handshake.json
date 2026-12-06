@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How a node attaches",
+    "subtitle": "mutual Ed25519, protocol 1.0",
+    "visual_preset": "editorial",
+    "theme": "light",
+    "animation": "none"
+  },
+  "participants": [
+    { "id": "agent", "label": "bennghe-agent", "role": "worker" },
+    { "id": "cp", "label": "Control plane", "role": "service" },
+    { "id": "pg", "label": "PostgreSQL", "role": "database" }
+  ],
+  "messages": [
+    { "from": "agent", "to": "cp", "label": "hello and nonce", "kind": "sync-call" },
+    { "from": "cp", "to": "agent", "label": "signed challenge", "kind": "return" },
+    { "from": "agent", "to": "cp", "label": "auth: nonce, id, host", "kind": "sync-call" },
+    { "from": "cp", "to": "pg", "label": "load node and epoch", "kind": "sync-call" },
+    { "from": "pg", "to": "cp", "label": "node row", "kind": "return" },
+    { "from": "cp", "to": "agent", "label": "signed desired state", "kind": "return" },
+    { "from": "agent", "to": "cp", "label": "observed state and outbox", "kind": "async-signal" }
+  ]
+}

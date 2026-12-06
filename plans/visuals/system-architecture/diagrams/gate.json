@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "One gate for every route",
+    "subtitle": "crates/cp/src/httpserver/enforce.rs \u00b7 one order",
+    "visual_preset": "editorial",
+    "theme": "light",
+    "animation": "none"
+  },
+  "components": [
+    {
+      "id": "perm",
+      "label": "x-permission",
+      "description": "Read from the OpenAPI operation the route was generated with. A route without one fails closed.",
+      "role": "backend",
+      "layer": 0
+    },
+    {
+      "id": "authn",
+      "label": "Authenticate",
+      "description": "Opaque session cookie, hashed with SHA-256 at rest, or a project-scoped API token.",
+      "role": "auth",
+      "layer": 1
+    },
+    {
+      "id": "csrf",
+      "label": "CSRF and 2FA",
+      "description": "Unsafe methods must echo the session's CSRF token; second-factor enrolment must be complete.",
+      "role": "backend",
+      "layer": 2
+    },
+    {
+      "id": "rbac",
+      "label": "Decide role",
+      "description": "Token role lowered to its owner's current role, then checked at the operation's scope.",
+      "role": "auth",
+      "layer": 3
+    },
+    {
+      "id": "reauth",
+      "label": "Re-authenticate",
+      "description": "Sensitive operations need a password or code within five minutes; a token never satisfies it.",
+      "role": "backend",
+      "layer": 4
+    },
+    {
+      "id": "run",
+      "label": "Handler",
+      "description": "Runs with the authenticated caller attached to the request.",
+      "role": "backend",
+      "layer": 5
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "gate",
+      "label": "Enforce middleware",
+      "role": "every route",
+      "components": [
+        "perm",
+        "authn",
+        "csrf",
+        "rbac",
+        "reauth"
+      ]
+    },
+    {
+      "id": "body",
+      "label": "Route",
+      "role": "one handler",
+      "components": [
+        "run"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "perm",
+      "to": "authn",
+      "label": "not public"
+    },
+    {
+      "from": "authn",
+      "to": "csrf",
+      "label": "identified"
+    },
+    {
+      "from": "csrf",
+      "to": "rbac",
+      "label": "valid"
+    },
+    {
+      "from": "rbac",
+      "to": "reauth",
+      "label": "allowed"
+    },
+    {
+      "from": "reauth",
+      "to": "run",
+      "label": "fresh"
+    }
+  ]
+}
